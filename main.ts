@@ -1,52 +1,65 @@
-// WORDWEIGHT's hand-in (Node 22, standard library only): the game is this
-// directory's game/ folder — plain static files a desktop browser loads offline
-// (game/index.html and its ES modules, no library and no network request) — and
-// this program hands it in. It copies game/ and screenshots/ from beside this
-// file to /output and writes /output/dossier.json, the summary the judge reads,
-// with the vendored make.fun library. The screenshots in screenshots/ (the first
-// by name is the cover) are real renders of the game in a browser: the how-to
-// screen, a round in progress, and the end of a round.
+// Wordweight's courier — the little program that carries the finished game to
+// the grader. The game itself is a pile of plain static files (game/index.html
+// plus its ES modules and stylesheet, no libraries, no network at all) and a
+// trio of genuine browser screenshots; this file's only job is to lay those
+// two folders down in the output directory and ask the vendored make.fun
+// library to write the dossier the judge reads. It runs on Node 22 with the
+// standard library alone, comfortably inside the ten-second budget, and
+// touches nothing outside the repository and the output directory.
 //
-// Serve it locally with `node serve.ts`, then open http://localhost:8080.
-// Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
-//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+// Run it by hand while developing with an output directory of your choosing:
+//   MAKEFUN_OUTPUT_DIR=out node main.ts
+// then serve the game itself with `node serve.ts` and open http://localhost:8080.
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildDossier, DossierError, type DossierCaps } from './vendor/makefun-game.ts';
+import { buildDossier, DossierError } from './vendor/makefun-game.ts';
 
+/** Where this file lives — the repository root — and where the hand-in goes. */
 const repoRoot = fileURLToPath(new URL('.', import.meta.url));
-const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+const outRoot = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
-/** The dossier caps the gate enforces for a game entry (see the kit's gate.json). */
-const dossierCaps: DossierCaps = {
-  text_max_bytes: 163840,
-  screenshots: { max: 4, max_bytes: 262144 },
-  game_max_files: 993,
-  game_max_bytes: 50331648,
-  game_path_max_bytes: 1000,
-};
-
-/** Copy one tree from the repository into the output directory. */
-function handInTree(name: string): void {
-  const source = join(repoRoot, name);
-  const target = join(outputDir, name);
-  if (!existsSync(source)) throw new Error(`main.ts: ${name}/ is missing from the repository`);
-  mkdirSync(target, { recursive: true });
-  cpSync(source, target, { recursive: true });
+/** Mirror one directory tree into another, file by file, creating folders as needed. */
+function mirrorTree(fromDir: string, toDir: string): void {
+  mkdirSync(toDir, { recursive: true });
+  for (const entry of readdirSync(fromDir)) {
+    const from = join(fromDir, entry);
+    const to = join(toDir, entry);
+    if (statSync(from).isDirectory()) {
+      mirrorTree(from, to);
+    } else {
+      copyFileSync(from, to);
+    }
+  }
 }
 
-mkdirSync(outputDir, { recursive: true });
-handInTree('game');
-handInTree('screenshots');
+/** Lay one of the repository's folders into the output directory, or stop loudly. */
+function carryFolder(folder: string): void {
+  const from = join(repoRoot, folder);
+  if (!existsSync(from)) {
+    throw new Error(`courier: ${folder}/ is not in the repository, cannot hand it in`);
+  }
+  mirrorTree(from, join(outRoot, folder));
+}
+
+mkdirSync(outRoot, { recursive: true });
+carryFolder('game');
+carryFolder('screenshots');
 
 try {
-  writeFileSync(join(outputDir, 'dossier.json'), buildDossier(outputDir, dossierCaps));
-  console.log('main.ts: wrote /output with game/, screenshots/ and dossier.json');
+  const dossier = buildDossier(outRoot, {
+    text_max_bytes: 163840,
+    screenshots: { max: 4, max_bytes: 262144 },
+    game_max_files: 993,
+    game_max_bytes: 50331648,
+    game_path_max_bytes: 1000,
+  });
+  writeFileSync(join(outRoot, 'dossier.json'), dossier);
+  console.log('courier: game/, screenshots/ and dossier.json are in the output directory');
 } catch (error) {
   if (error instanceof DossierError) {
-    console.error(`main.ts: no dossier.json written: ${error.message}`);
+    console.error(`courier: dossier refused: ${error.message}`);
     process.exitCode = 1;
   } else {
     throw error;
