@@ -1,35 +1,39 @@
-// WORDWEIGHT v2's entrypoint (Node 22, standard library only): the game is
-// this directory's game/ folder — plain static files a desktop browser loads
-// offline — and this program hands it in. It copies game/ and screenshots/
-// from beside this file to /output and writes /output/dossier.json, the summary
-// the judge reads, using the vendored make.fun library.
+// WORDWEIGHT v2 — packaging script.
 //
-// Serve it locally with `node serve.ts`, then open http://localhost:8080.
-// Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
-//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+// The playable game lives in game/ beside this file: plain static HTML and
+// JavaScript that a desktop browser opens with no network at all. This
+// script is only the handoff step. It stages a clean copy of game/ together
+// with screenshots/ into the submission folder, then asks the vendored
+// make.fun helper to compose dossier.json there — the short brief the judges
+// actually read.
 //
-// If the dossier build refuses the entry, this prints the refusal plus a short
-// audit of the two trees (file counts and sizes), so the fix is visible
-// without guessing.
+// Run it from this folder:
+//
+//   MAKEFUN_OUTPUT_DIR=out node main.ts
+//
+// With no MAKEFUN_OUTPUT_DIR it targets /output, which is what the grading
+// container provides. To poke at the game in a browser instead, run
+// `node serve.ts` and visit http://localhost:8080.
+//
+// When the dossier helper rejects the entry, this script does not just die
+// quietly: it prints the rejection and then a per-folder census — file count
+// and byte total for each tree — so the offending folder is obvious at
+// a glance instead of something to guess at.
 
-import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DossierError, buildDossier, type DossierCaps } from './vendor/makefun-game.ts';
 
-const here = fileURLToPath(new URL('.', import.meta.url));
-const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+const rootDir = fileURLToPath(new URL('.', import.meta.url));
+const targetDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
-mkdirSync(out, { recursive: true });
-cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
-mkdirSync(join(out, 'screenshots'), { recursive: true });
-if (existsSync(join(here, 'screenshots'))) cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
-
-// The scorer's own caps (reference/gate.json): only text_max_bytes shapes the
-// bytes; the others refuse an entry the scorer would refuse (more than 4
-// screenshots or one over 256 KiB; more than 993 files in game/ or 48 MiB of
-// game files, in all, or a path under game/ over 1000 bytes).
-const caps: DossierCaps = {
+// Limits taken from the scorer's reference gate. Only the text cap shapes
+// the dossier bytes; the rest refuse an entry the scorer would refuse
+// anyway: more than four screenshots or one over 256 KiB; more than 993
+// files inside game/, more than 48 MiB of game files in total, or any path
+// under game/ longer than 1000 bytes.
+const limits: DossierCaps = {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },
   game_max_files: 993,
@@ -37,38 +41,61 @@ const caps: DossierCaps = {
   game_path_max_bytes: 1000,
 };
 
-/** One line per directory: how many files it holds and their total bytes. */
-function auditTree(dir: string): string[] {
-  const lines: string[] = [];
-  const walk = (path: string, label: string): { files: number; bytes: number } => {
-    let files = 0;
+// Walks one folder tree, counts what it holds, and remembers one census
+// line per folder — deepest folders first, each parent after its children.
+class FolderCensus {
+  private rows: string[] = [];
+
+  tally(dir: string, label: string): { count: number; bytes: number } {
+    let count = 0;
     let bytes = 0;
-    for (const entry of readdirSync(path, { withFileTypes: true })) {
-      const full = join(path, entry.name);
-      if (entry.isDirectory()) {
-        const sub = walk(full, `${label}${entry.name}/`);
-        files += sub.files;
+    for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
+      const child = path.join(dir, item.name);
+      if (item.isDirectory()) {
+        const sub = this.tally(child, `${label}${item.name}/`);
+        count += sub.count;
         bytes += sub.bytes;
-      } else if (entry.isFile()) {
-        files += 1;
-        bytes += lstatSync(full).size;
+      } else if (item.isFile()) {
+        count += 1;
+        bytes += fs.lstatSync(child).size;
       }
     }
-    lines.push(`  ${label} ${files} files, ${bytes.toLocaleString('en-US')} bytes`);
-    return { files, bytes };
-  };
-  walk(join(dir, 'game'), 'game/');
-  walk(join(dir, 'screenshots'), 'screenshots/');
-  return lines;
+    this.rows.push(`  ${label} ${count} files, ${bytes.toLocaleString('en-US')} bytes`);
+    return { count, bytes };
+  }
+
+  report(): string[] {
+    return this.rows;
+  }
 }
 
-try {
-  writeFileSync(join(out, 'dossier.json'), buildDossier(out, caps));
-  console.log(`dossier.json written to ${out}`);
-} catch (err) {
-  if (!(err instanceof DossierError)) throw err;
-  console.error(`main.ts: no dossier.json written: ${err.message}`);
+function stageSubmission(): void {
+  fs.mkdirSync(targetDir, { recursive: true });
+  fs.cpSync(path.join(rootDir, 'game'), path.join(targetDir, 'game'), { recursive: true });
+  fs.mkdirSync(path.join(targetDir, 'screenshots'), { recursive: true });
+  const shotsSource = path.join(rootDir, 'screenshots');
+  if (fs.existsSync(shotsSource)) {
+    fs.cpSync(shotsSource, path.join(targetDir, 'screenshots'), { recursive: true });
+  }
+}
+
+function complainAndAudit(problem: DossierError): void {
+  console.error(`main.ts: no dossier.json written: ${problem.message}`);
   console.error('audit of what was handed in:');
-  for (const line of auditTree(out)) console.error(line);
+  const census = new FolderCensus();
+  census.tally(path.join(targetDir, 'game'), 'game/');
+  census.tally(path.join(targetDir, 'screenshots'), 'screenshots/');
+  for (const row of census.report()) console.error(row);
   process.exitCode = 1;
+}
+
+stageSubmission();
+
+try {
+  const dossier = buildDossier(targetDir, limits);
+  fs.writeFileSync(path.join(targetDir, 'dossier.json'), dossier);
+  console.log(`dossier.json written to ${targetDir}`);
+} catch (problem) {
+  if (!(problem instanceof DossierError)) throw problem;
+  complainAndAudit(problem);
 }
