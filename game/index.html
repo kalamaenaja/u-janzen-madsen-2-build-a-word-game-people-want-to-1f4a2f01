@@ -3,13 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>WORDWEIGHT — Forge Words That Balance the Scale</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23f2b544'/%3E%3Ctext x='16' y='23' font-size='20' font-family='sans-serif' font-weight='bold' text-anchor='middle' fill='%23171310'%3EW%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="./style.css">
+<link rel="icon" href="data:,">
+<title>WORDWEIGHT v2 — forge words that balance the scale</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #f6e7c8; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  /* Read aloud, never shown: the status line screen readers announce. */
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
 </head>
 <body>
-<div id="app"></div>
+<canvas id="game" aria-label="WORDWEIGHT v2: forge a word that weighs exactly what the scale asks"></canvas>
 <p id="status" role="status" aria-live="polite"></p>
-<script type="module" src="./src/main.js"></script>
+<script type="module" src="./src/boot.js"></script>
 </body>
 </html>

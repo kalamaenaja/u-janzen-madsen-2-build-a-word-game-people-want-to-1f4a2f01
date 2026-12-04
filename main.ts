@@ -1,67 +1,74 @@
-// Wordweight's courier — the little program that carries the finished game to
-// the grader. The game itself is a pile of plain static files (game/index.html
-// plus its ES modules and stylesheet, no libraries, no network at all) and a
-// trio of genuine browser screenshots; this file's only job is to lay those
-// two folders down in the output directory and ask the vendored make.fun
-// library to write the dossier the judge reads. It runs on Node 22 with the
-// standard library alone, comfortably inside the ten-second budget, and
-// touches nothing outside the repository and the output directory.
+// WORDWEIGHT v2's entrypoint (Node 22, standard library only): the game is
+// this directory's game/ folder — plain static files a desktop browser loads
+// offline — and this program hands it in. It copies game/ and screenshots/
+// from beside this file to /output and writes /output/dossier.json, the summary
+// the judge reads, using the vendored make.fun library.
 //
-// Run it by hand while developing with an output directory of your choosing:
-//   MAKEFUN_OUTPUT_DIR=out node main.ts
-// then serve the game itself with `node serve.ts` and open http://localhost:8080.
+// Serve it locally with `node serve.ts`, then open http://localhost:8080.
+// Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
+//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+//
+// If the dossier build refuses the entry, this prints the refusal plus a short
+// audit of the two trees (file counts and sizes), so the fix is visible
+// without guessing.
 
-import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildDossier, DossierError } from './vendor/makefun-game.ts';
+import { DossierError, buildDossier, type DossierCaps } from './vendor/makefun-game.ts';
 
-/** Where this file lives — the repository root — and where the hand-in goes. */
-const repoRoot = fileURLToPath(new URL('.', import.meta.url));
-const outRoot = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+const here = fileURLToPath(new URL('.', import.meta.url));
+const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
-/** Mirror one directory tree into another, file by file, creating folders as needed. */
-function mirrorTree(fromDir: string, toDir: string): void {
-  mkdirSync(toDir, { recursive: true });
-  for (const entry of readdirSync(fromDir)) {
-    const from = join(fromDir, entry);
-    const to = join(toDir, entry);
-    if (statSync(from).isDirectory()) {
-      mirrorTree(from, to);
-    } else {
-      copyFileSync(from, to);
+mkdirSync(out, { recursive: true });
+cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
+mkdirSync(join(out, 'screenshots'), { recursive: true });
+if (existsSync(join(here, 'screenshots'))) cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
+
+// The scorer's own caps (reference/gate.json): only text_max_bytes shapes the
+// bytes; the others refuse an entry the scorer would refuse (more than 4
+// screenshots or one over 256 KiB; more than 993 files in game/ or 48 MiB of
+// game files, in all, or a path under game/ over 1000 bytes).
+const caps: DossierCaps = {
+  text_max_bytes: 163840,
+  screenshots: { max: 4, max_bytes: 262144 },
+  game_max_files: 993,
+  game_max_bytes: 50331648,
+  game_path_max_bytes: 1000,
+};
+
+/** One line per directory: how many files it holds and their total bytes. */
+function auditTree(dir: string): string[] {
+  const lines: string[] = [];
+  const walk = (path: string, label: string): { files: number; bytes: number } => {
+    let files = 0;
+    let bytes = 0;
+    for (const entry of readdirSync(path, { withFileTypes: true })) {
+      const full = join(path, entry.name);
+      if (entry.isDirectory()) {
+        const sub = walk(full, `${label}${entry.name}/`);
+        files += sub.files;
+        bytes += sub.bytes;
+      } else if (entry.isFile()) {
+        files += 1;
+        bytes += lstatSync(full).size;
+      }
     }
-  }
+    lines.push(`  ${label} ${files} files, ${bytes.toLocaleString('en-US')} bytes`);
+    return { files, bytes };
+  };
+  walk(join(dir, 'game'), 'game/');
+  walk(join(dir, 'screenshots'), 'screenshots/');
+  return lines;
 }
-
-/** Lay one of the repository's folders into the output directory, or stop loudly. */
-function carryFolder(folder: string): void {
-  const from = join(repoRoot, folder);
-  if (!existsSync(from)) {
-    throw new Error(`courier: ${folder}/ is not in the repository, cannot hand it in`);
-  }
-  mirrorTree(from, join(outRoot, folder));
-}
-
-mkdirSync(outRoot, { recursive: true });
-carryFolder('game');
-carryFolder('screenshots');
 
 try {
-  const dossier = buildDossier(outRoot, {
-    text_max_bytes: 163840,
-    screenshots: { max: 4, max_bytes: 262144 },
-    game_max_files: 993,
-    game_max_bytes: 50331648,
-    game_path_max_bytes: 1000,
-  });
-  writeFileSync(join(outRoot, 'dossier.json'), dossier);
-  console.log('courier: game/, screenshots/ and dossier.json are in the output directory');
-} catch (error) {
-  if (error instanceof DossierError) {
-    console.error(`courier: dossier refused: ${error.message}`);
-    process.exitCode = 1;
-  } else {
-    throw error;
-  }
+  writeFileSync(join(out, 'dossier.json'), buildDossier(out, caps));
+  console.log(`dossier.json written to ${out}`);
+} catch (err) {
+  if (!(err instanceof DossierError)) throw err;
+  console.error(`main.ts: no dossier.json written: ${err.message}`);
+  console.error('audit of what was handed in:');
+  for (const line of auditTree(out)) console.error(line);
+  process.exitCode = 1;
 }

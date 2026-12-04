@@ -1,63 +1,139 @@
-// WORDWEIGHT's word book: the only words the forge accepts. A plain list of common
-// English words, 3 to 7 letters, checked by hand. The forge checks membership here,
-// so every word a player can spell must appear in this list.
-export const WORD_LIST = `
-ACT ADD AGE AGO AIR ALL AND ANT APE ARC ARM ART ASH ASK ATE
-BAD BAG BAN BAR BAT BAY BED BEE BEG BET BIG BIN BIT BOW BOX BOY BUG BUN BUS BUT BUY
-CAB CAN CAP CAR CAT COW CRY CUP CUT
-DAD DAM DAY DEN DEW DID DIE DIG DIM DIP DOG DOT DRY DUE DUG
-EAR EAT EGG EGO ELK ELM END ERA EVE EYE
-FAN FAR FAT FEE FEW FIG FIN FIR FIT FIX FLY FOG FOR FOX FUN
-GAP GAS GEM GET GIG GIN GOT GUM GUN GUT GUY
-HAD HAM HAS HAT HAY HEN HER HEY HID HIM HIP HIS HIT HOG HOP HOT HOW HUG HUM HUT
-ICE ILL INK INN ION
-JAM JAR JAW JAY JET JOB JOY JUG
-KEG KEY KID KIN KIT
-LAB LAD LAG LAP LAW LAY LEG LET LID LIE LIP LIT LOG LOT LOW
-MAD MAN MAP MAT MAY MEN MET MIX MOB MOP MUD MUG
-NAG NAP NET NEW NOD NOR NOT NOW NUT
-OAK OAR OAT ODD OFF OIL OLD ONE OPT ORB ORE OUR OUT OWL OWN
-PAD PAL PAN PAR PAT PAW PAY PEA PEN PER PET PIE PIG PIN PIT PLY POD POP POT PRO PRY PUN PUT
-RAG RAM RAN RAP RAT RAW RAY RED RID RIG RIM RIP ROB ROD ROT ROW RUB RUG RUN RUT
-SAD SAG SAP SAT SAW SAY SEA SEE SET SEW SHE SHY SIN SIP SIR SIT SIX SKI SKY SLY SOB SON SOW SOY SPA SPY STY SUB SUE SUM SUN
-TAB TAG TAN TAP TAR TEA TEN THE TIE TIN TIP TOE TON TOO TOP TOT TOW TOY TRY TUB TUG TWO
-USE
-VAN VAT VET VIA VOW
-WAR WAS WAX WAY WEB WED WET WHO WHY WIN WIT WOE WON WOW
-YAK YAM YAP YAW YEN YES YET YOU
-ZIP ZOO
-ABLE ACID AGED AIDE AIRS ALLY ALSO AREA ARMY AUNT AUTO AWAY
-BABY BACK BAKE BALL BAND BANK BARE BARK BARN BASE BATH BEAK BEAM BEAN BEAR BEAT BECK BEEF BEEN BEER BELL BELT BEND BENT BEST BETA BIKE BIRD BITE BLEW BLOW BLUE BLUR BOAT BODY BOIL BOLD BOLT BOMB BOND BONE BOOK BOOM BOOT BORE BORN BOTH BOWL BULB BULK BULL BUMP BURN BURY BUSH BUSY BYTE
-CAGE CAKE CALM CAME CAMP CANE CARE CART CASE CASH CAST CAVE CELL CHAT CHEF CHEW CHIP CHOP CITY CLAY CLIP CLUB CLUE COAL COAT CODE COIN COLD COME COOK COOL COPE COPY CORD CORE CORK CORN COST COZY CRAB CREW CRIB CROP CROW CUBE CURE CURL
-DARE DARK DARN DART DASH DATE DAWN DAYS DEAD DEAL DEAN DEAR DEBT DECK DEED DEEP DEER DEMO DENT DENY DESK DIAL DICE DIED DIET DIME DINE DING DIRT DISH DIVE DOCK DOES DOGS DOLL DOME DONE DOOR DOSE DOTS DOVE DOWN DRAG DRAW DROP DUCK DUDE DUEL DULL DUMP DUST DUTY
-EACH EARN EARS EASE EAST EASY EDGE EDIT EGGS ELSE EMIT EPIC EVEN EVER EVIL EXAM EXIT
-FACE FACT FADE FAIL FAIR FAKE FALL FAME FARM FAST FATE FEAR FEED FEEL FEET FELL FELT FERN FETCH FILL FILM FIND FINE FIRE FIRM FISH FIST FIVE FLAG FLAT FLEA FLEW FLOW FOIL FOLD FOLK FOND FONT FOOD FOOL FOOT FORD FORK FORM FORT FOUR FREE FROG FROM FUEL FULL FURY
-GAIN GALE GAME GATE GAVE GEAR GIFT GIRL GIVE GLAD GLASS GLOBE GOAL GOAT GOLD GOLF GONE GOOD GOODS GOOSE GRAB GRAND GRANT GRAPE GRAPH GRASP GRASS GRAVY GREAT GREEN GREET GREW GRID GRILL GRIN GRIP GRIT GROAN GROOM GROUP GROW GUARD GUESS GUEST GUIDE GUILD GUILT GULF GUST
-HABIT HAIR HALF HALL HAND HANG HAPPY HARD HARM HARP HATE HAUL HAVE HAWK HAZE HEAD HEAL HEAP HEAR HEART HEAT HEAVY HEEL HELD HELL HELP HERB HERE HERO HIDE HIGH HILL HINT HIRE HOBBY HOLD HOLE HOLY HOME HONEST HONEY HONOR HOOK HOPE HORN HORSE HOSE HOST HOTEL HOUR HOUSE HUGE HUMAN HUMOR HUNGER HUNT HURRY HURT HUSH
-ICON IDEA IDEAL IDLE IMAGE IMPACT IMPORT INCH INNER INPUT INSECT INSIDE INSIST INTACT INTAKE INTEND INTENT INVENT INVEST INVITE IRON ISLAND ISSUE ITCH ITEM IVORY
-JACK JAIL JEAN JELLY JERK JEWEL JOIN JOINT JOKE JOLLY JOURNEY JUDGE JUICE JUMP JUNGLE JUNIOR JUNK JUST
-KEEN KEEP KETTLE KICK KIND KING KISS KITE KNEE KNEW KNIFE KNIGHT KNIT KNOCK KNOT KNOW KNOWN
-LABEL LABOR LADDER LADY LAKE LAMB LAMP LAND LANE LARGE LARK LASH LAST LATE LATER LAUGH LAUNCH LAWN LAYER LAZY LEAD LEAF LEAK LEAN LEAP LEARN LEASE LEAST LEAVE LEFT LEGAL LEMON LEND LENS LENT LESS LESSON LETTER LEVEL LEVER LICK LIFE LIFT LIGHT LIKE LIKELY LILY LIMB LIMIT LINE LINK LION LIQUID LISTEN LITTLE LIVE LIVELY LIVING LOAD LOAF LOAN LOCAL LOCK LODGE LONE LONG LOOK LOOSE LORD LOSE LOSS LOST LOTUS LOUD LOVE LOVER LOYAL LUCK LUMP LUNCH LUNG
-MAGIC MAIL MAIN MAJOR MAKE MALE MALL MANAGE MANNER MANY MARCH MARGIN MARK MARKET MARRY MASK MASS MASTER MATCH MATE MATH MATTER MAYBE MAYOR MEAL MEAN MEANT MEASURE MEAT MEDIA MEET MELON MELT MEMBER MEMORY MEND MENTAL MENTION MENU MERCY MERIT MESS METAL METHOD MIDDLE MIGHT MILD MILE MILK MILL MIND MINE MINOR MINUS MINUTE MIRROR MISS MIST MIXTURE MODE MODEL MODEST MODERN MOMENT MONEY MONITOR MONKEY MONTH MOOD MOON MORAL MORE MORNING MOST MOSTLY MOTHER MOTION MOTOR MOUNT MOUSE MOUTH MOVE MOVIE MUCH MULE MUSCLE MUSEUM MUSIC MUST MUTUAL MYSELF MYSTERY
-NAIL NAME NARROW NATION NATIVE NATURAL NATURE NEAR NEAT NECK NEED NEEDLE NERVE NEST NETWORK NEVER NEWS NEXT NICE NIGHT NINE NOBLE NOBODY NOISE NONE NOON NORMAL NORTH NOSE NOTE NOTICE NOTION NOVEL NUMBER NURSE
-OAK OATH OBJECT OBLIGE OBSERVE OBTAIN OBVIOUS OCCUPY OCEAN OCTOBER OFFER OFFICE OFFICER OFTEN ONION ONLY ONTO OPERA OPINION OPPOSE OPTION ORAL ORDER ORGAN ORIGIN OTHER OUGHT OUTER OUTPUT OUTSIDE OVEN OVER OWL OWNER
-PACE PACK PAGE PAIN PAINT PAIR PALACE PALE PANEL PANIC PAPER PARADE PARENT PARK PART PARTNER PARTY PASS PASTE PATH PATIENT PATTERN PAUSE PEACE PEACH PEAK PEANUT PEAR PENCIL PEOPLE PEPPER PERFECT PERFORM PERHAPS PERIOD PERMIT PERSON PHASE PHONE PHOTO PHRASE PIANO PICK PICTURE PIECE PILE PILOT PINK PINT PIONEER PIPE PITCH PITY PLACE PLAIN PLAN PLANE PLANET PLANT PLASTIC PLATE PLAYER PLEASE PLENTY PLOT PLUG PLUS POCKET POEM POET POETRY POINT POISON POLE POLICE POLICY POLITE POND POOL POOR POPULAR PORK PORT POSE POST POTATO POUND POUR POWDER POWER PRAISE PRAY PREPARE PRESENT PRESS PRETTY PREVENT PRICE PRIDE PRIEST PRIMARY PRIME PRINCE PRINT PRIOR PRISON PRIVATE PRIZE PROBLEM PROCESS PRODUCE PRODUCT PROFIT PROGRAM PROJECT PROMISE PROOF PROPER PROPOSE PROTECT PROUD PROVE PROVIDE PUBLIC PULL PULSE PUMP PUNISH PUPIL PURE PURPLE PURPOSE PURSE PUSH PUT PUZZLE
-QUALITY QUARTER QUEEN QUICK QUIET QUITE
-RABBIT RACE RACK RADIO RAIL RAIN RAISE RALLY RANGE RANK RAPID RARE RATE RATHER RATIO REACH READ READY REAL REALLY REALM REASON RECEIVE RECENT RECIPE RECORD RECOVER REDUCE REFER REFLECT REFUSE REGARD REGION REGULAR RELATE RELAX RELEASE RELIEF REMAIN REMARK REMIND REMOTE REMOVE RENT REPAIR REPEAT REPLACE REPLY REPORT REQUEST REQUIRE RESCUE RESERVE RESIST RESOLVE RESPECT RESPOND REST RESULT RETIRE RETURN REVEAL REVIEW REWARD RICE RICH RIDE RIDGE RIGHT RING RISE RISK RIVER ROAD ROAR ROCK ROLE ROLL ROOF ROOM ROOT ROPE ROSE ROUGH ROUND ROUTE ROYAL RUDE RUIN RULE RURAL RUSH RUST
-SAFE SAIL SAKE SALE SALT SAME SAND SAVE SCALE SCAN SCARE SCENE SCHEME SCHOOL SCIENCE SCORE SCRAP SCREAM SCREEN SEAL SEARCH SEASON SEAT SECOND SECRET SECTION SECURE SEED SEEK SEEM SEEN SELECT SELF SELL SEND SENIOR SENSE SENT SERIES SERIOUS SERVE SERVICE SESSION SETTLE SEVEN SEVERAL SEVERE SHADE SHADOW SHAKE SHALL SHAME SHAPE SHARE SHARP SHEEP SHEET SHELF SHELL SHELTER SHIELD SHIFT SHINE SHIP SHIRT SHOCK SHOE SHOOT SHOP SHORE SHORT SHOT SHOULD SHOUT SHOW SHOWER SHRINK SHUT SICK SIDE SIGH SIGHT SIGN SIGNAL SILENCE SILK SILLY SILVER SIMILAR SIMPLE SINCE SING SINGLE SINK SISTER SITE SIZE SKILL SKIN SKIRT SLAVE SLEEP SLICE SLIDE SLIGHT SLIM SLIP SLOPE SLOW SMALL SMART SMELL SMILE SMOKE SMOOTH SNAKE SNOW SOAP SOCIAL SOCIETY SOCK SODA SOFT SOIL SOLAR SOLD SOLDIER SOLID SOLVE SOME SONG SOON SORE SORRY SORT SOUL SOUND SOUP SOURCE SOUTH SPACE SPARE SPEAK SPECIAL SPEECH SPEED SPELL SPEND SPHERE SPILL SPIN SPIRIT SPITE SPLIT SPOKE SPOON SPORT SPOT SPRAY SPREAD SPRING SQUARE STABLE STAGE STAIR STAMP STAND STAR STARE START STATE STATION STAY STEADY STEAK STEAL STEAM STEEL STEEP STEER STEP STICK STILL STING STIR STOCK STONE STOOD STOP STORE STORM STORY STOVE STRANGE STREAM STREET STRESS STRETCH STRICT STRIKE STRING STRIP STRIPE STRONG STUDENT STUDIO STUDY STUFF STUPID STYLE SUBJECT SUCCEED SUCCESS SUCH SUDDEN SUFFER SUGAR SUGGEST SUIT SUMMER SUPER SUPPLY SUPPORT SUPPOSE SURE SURFACE SURVIVE SUSPECT SWALLOW SWEAR SWEAT SWEEP SWEET SWELL SWIM SWING SWITCH SWORD SYMBOL SYSTEM
-TABLE TACKLE TAIL TAKE TALE TALK TALL TANK TAPE TARGET TASK TASTE TEACH TEAM TEAR TEETH TELL TEMPLE TEND TENDER TENNIS TENT TERM TEST TEXT THAN THANK THEME THEN THERE THESE THEY THICK THIEF THIN THING THINK THIRD THIRST THIRTY THIS THOSE THOUGH THOUGHT THREAD THREAT THREE THROAT THROUGH THROW THUMB TICKET TIDE TIDY TIGHT TILL TIME TINY TIP TIRE TITLE TOAST TOBACCO TODAY TOILET TOLD TOLL TOMATO TONE TONGUE TONIGHT TOOL TOOTH TOPIC TOTAL TOUCH TOUGH TOUR TOURIST TOWARD TOWER TOWN TRACE TRACK TRADE TRAFFIC TRAIN TRAP TRAVEL TREAT TREE TREND TRIAL TRIBE TRICK TRIP TROUBLE TRUCK TRUE TRUST TRUTH TUBE TUNE TUNNEL TURN TWICE TWIN TYPE TYPICAL
-UGLY UNCLE UNDER UNFAIR UNIFORM UNION UNIQUE UNIT UNITED UNKNOWN UNLESS UNTIL UPON UPPER UPSET URBAN URGE USED USEFUL USUAL USUALLY
-VALLEY VALUE VARIOUS VARY VAST VEHICLE VERB VERY VESSEL VICTORY VIEW VILLAGE VIOLENT VIOLET VIRGIN VIRTUAL VISIBLE VISION VISIT VISITOR VISUAL VITAL VOICE VOLUME VOTE VOYAGE
-WAGE WAIT WAKE WALK WALL WANDER WANT WARM WARN WASH WASTE WATCH WATER WAVE WEAK WEALTH WEAPON WEAR WEATHER WEAVE WEDDING WEEK WEIGH WEIGHT WEIRD WELCOME WELL WEST WHALE WHAT WHEAT WHEEL WHEN WHERE WHETHER WHICH WHILE WHISPER WHITE WHOLE WHOSE WHY WIDE WIDELY WIDTH WIFE WILD WILL WIND WINDOW WINE WING WINTER WIPE WIRE WISE WISH WITH WITHIN WITHOUT WITNESS WOLF WOMAN WOMEN WONDER WOOD WOOL WORD WORK WORLD WORRY WORSE WORST WORTH WOULD WOUND WRAP WRIST WRITE WRITER WRONG
-YARD YEAR YELLOW YOUNG YOUTH
-ZERO ZONE
-ANVIL BRAIN COAL CRAFT EMBER FLAME FORGE GUESS HAMMER IRON JUMBLE LETTER SCALE SMART SMITH SOLVE STEEL WEIGH WIZARD WORDS
-`.trim().split(/\s+/);
+// WORDWEIGHT v2 dictionary: a fixed slice of the public first20hours
+// google-10000-english frequency list (20k.txt), 3-8 letters, sampled once
+// with seed 20261204 (biased toward the frequent end) plus a small
+// must-include set of common words. The game only ever accepts a word that
+// is in this list, and every round's target is the weight of one word from
+// this list, so every round is solvable from the rack.
 
-/** The set the forge checks a word against. */
-export const WORD_SET = new Set(WORD_LIST);
+export const WORDS = [
+  'aba', 'abc', 'abi', 'abit', 'abuse', 'accepts', 'acm', 'acronyms',
+  'act', 'action', 'adam', 'adjacent', 'admit', 'adrian', 'adv', 'advert',
+  'aero', 'aff', 'affairs', 'agnes', 'airfares', 'aka', 'alarm', 'albania',
+  'ali', 'alr', 'also', 'alta', 'amber', 'amd', 'analyses', 'analysts',
+  'and', 'ann', 'annette', 'ans', 'anvil', 'any', 'aol', 'apple',
+  'apply', 'apps', 'aquatic', 'arabic', 'arabs', 'area', 'argv', 'ark',
+  'armenian', 'asks', 'assess', 'asterisk', 'asu', 'attack', 'attend', 'aus',
+  'autos', 'avg', 'avis', 'avr', 'back', 'backing', 'bag', 'bailey',
+  'bait', 'balance', 'bars', 'basement', 'basis', 'baskets', 'batter', 'bbw',
+  'bea', 'beam', 'bear', 'beau', 'become', 'began', 'ben', 'beneath',
+  'benz', 'bern', 'bert', 'bibles', 'bicycle', 'bids', 'big', 'bilder',
+  'bird', 'blacks', 'blade', 'blair', 'blow', 'boats', 'bob', 'boing',
+  'bon', 'bool', 'border', 'bore', 'born', 'bot', 'bottom', 'brain',
+  'brake', 'branch', 'brands', 'branson', 'brazil', 'bread', 'breath', 'brick',
+  'bride', 'bridge', 'brighton', 'brooklyn', 'brown', 'browne', 'bsc', 'buck',
+  'builders', 'burke', 'burns', 'burton', 'bus', 'busy', 'butt', 'byte',
+  'cable', 'cached', 'cafes', 'camden', 'came', 'camp', 'cams', 'canal',
+  'candid', 'cap', 'cared', 'carla', 'case', 'cash', 'casio', 'castle',
+  'castles', 'ceo', 'ceramic', 'chan', 'chances', 'channels', 'chaos', 'char',
+  'charity', 'charles', 'charms', 'chart', 'charter', 'che', 'cheese', 'chest',
+  'chestnut', 'chiang', 'chief', 'choir', 'chr', 'clean', 'clifford', 'cloud',
+  'clutch', 'coal', 'coarse', 'coin', 'cole', 'coll', 'cologne', 'colon',
+  'comedy', 'comics', 'comment', 'commit', 'comply', 'con', 'cop', 'copper',
+  'corona', 'cos', 'cover', 'cpi', 'craft', 'crescent', 'crop', 'crown',
+  'crystal', 'cuff', 'cum', 'cyan', 'cycles', 'dad', 'dakota', 'dan',
+  'dance', 'data', 'dave', 'dawn', 'day', 'debug', 'debut', 'dec',
+  'decorate', 'deeds', 'def', 'defense', 'defines', 'della', 'dem', 'derby',
+  'des', 'desert', 'desk', 'device', 'dial', 'dicke', 'diecast', 'dig',
+  'dildos', 'dim', 'dimm', 'directed', 'disco', 'discover', 'disks', 'dist',
+  'dmx', 'dns', 'docs', 'doe', 'does', 'door', 'dots', 'doubt',
+  'dow', 'dpi', 'dragon', 'draw', 'drink', 'drives', 'dts', 'duck',
+  'due', 'dusk', 'dvd', 'dvi', 'dwight', 'eager', 'eagle', 'ears',
+  'earth', 'east', 'easy', 'ebooks', 'eden', 'een', 'egg', 'ego',
+  'eia', 'elect', 'electro', 'elem', 'elf', 'elvis', 'ember', 'enables',
+  'ends', 'enough', 'eos', 'epoch', 'erp', 'esa', 'ess', 'ethnic',
+  'evan', 'exam', 'examined', 'exceed', 'exec', 'explicit', 'extra', 'faces',
+  'fact', 'faithful', 'family', 'fan', 'fancy', 'far', 'farm', 'fatal',
+  'fate', 'father', 'fax', 'fda', 'feather', 'february', 'feed', 'fees',
+  'felt', 'femme', 'fence', 'fife', 'finland', 'fire', 'fired', 'firms',
+  'fish', 'fixing', 'flame', 'flew', 'flick', 'flirt', 'flock', 'flower',
+  'flux', 'fomit', 'font', 'for', 'ford', 'forest', 'forge', 'fork',
+  'formula', 'fred', 'freeze', 'fridge', 'fries', 'frost', 'fry', 'fsa',
+  'game', 'garrett', 'gas', 'gear', 'genes', 'genocide', 'getaways', 'ghetto',
+  'gift', 'gina', 'girl', 'given', 'gleam', 'glow', 'gmbh', 'gods',
+  'goes', 'gold', 'golf', 'gone', 'gonna', 'goose', 'gotta', 'gourmet',
+  'grammar', 'gran', 'grant', 'graph', 'gras', 'grass', 'gratuit', 'gre',
+  'growing', 'growth', 'gst', 'guild', 'guinea', 'guns', 'guru', 'guy',
+  'guyana', 'haha', 'hai', 'hammer', 'hansen', 'harbor', 'harder', 'harman',
+  'has', 'having', 'heart', 'heavy', 'height', 'hentai', 'hero', 'het',
+  'hex', 'highland', 'hills', 'hits', 'holds', 'hon', 'honey', 'hope',
+  'horse', 'horses', 'hosting', 'how', 'href', 'hua', 'hub', 'huge',
+  'human', 'humane', 'humor', 'hunger', 'hurt', 'ict', 'ide', 'ideal',
+  'idg', 'iii', 'imc', 'img', 'inc', 'incest', 'inch', 'income',
+  'info', 'insure', 'into', 'invest', 'iowa', 'irc', 'iron', 'isa',
+  'iso', 'issuing', 'italy', 'ivory', 'jaguar', 'jail', 'jeep', 'jewel',
+  'jim', 'joe', 'jul', 'jump', 'juniper', 'kate', 'kde', 'kenya',
+  'kept', 'kern', 'keys', 'keywords', 'khz', 'kia', 'killer', 'kim',
+  'king', 'kirk', 'kit', 'kits', 'knit', 'kpx', 'kristin', 'lack',
+  'laid', 'landlord', 'lands', 'lanes', 'lawn', 'layup', 'lazy', 'leaf',
+  'leeds', 'less', 'leu', 'lev', 'liberty', 'light', 'like', 'likely',
+  'likes', 'linear', 'ling', 'link', 'linker', 'linux', 'lion', 'lips',
+  'liquid', 'lists', 'lite', 'liz', 'llp', 'logical', 'lola', 'long',
+  'loops', 'los', 'low', 'lower', 'luck', 'lying', 'lyme', 'lynn',
+  'machine', 'maggie', 'magic', 'maid', 'making', 'man', 'manor', 'map',
+  'marble', 'mardi', 'marion', 'mas', 'math', 'maui', 'mayhem', 'mayor',
+  'mba', 'media', 'meg', 'mental', 'mesa', 'meta', 'metal', 'mib',
+  'mind', 'minimal', 'missile', 'mmf', 'mnt', 'moments', 'money', 'mont',
+  'month', 'moon', 'mos', 'motel', 'mother', 'moto', 'mountain', 'mph',
+  'msdn', 'mundo', 'muse', 'music', 'must', 'nail', 'nam', 'named',
+  'nancy', 'nano', 'narrow', 'nat', 'natal', 'nausea', 'neat', 'nec',
+  'needles', 'negative', 'nextag', 'ngc', 'nhl', 'nhs', 'nick', 'nicolas',
+  'night', 'nip', 'noaa', 'node', 'nom', 'noon', 'notify', 'nov',
+  'nova', 'nsf', 'nsw', 'nudity', 'num', 'numeric', 'nut', 'nuts',
+  'nutten', 'nyc', 'nyse', 'oasis', 'ocean', 'oclc', 'odd', 'odds',
+  'oecd', 'offers', 'oils', 'one', 'ooo', 'openings', 'ora', 'orient',
+  'oro', 'ors', 'other', 'others', 'out', 'oval', 'oxford', 'oxygen',
+  'ozone', 'pablo', 'paced', 'pads', 'pagan', 'paid', 'pains', 'pal',
+  'pale', 'panic', 'pants', 'par', 'payload', 'pcr', 'pda', 'peach',
+  'peak', 'peaks', 'pearl', 'penn', 'perth', 'phi', 'phones', 'phpbb',
+  'pickup', 'pie', 'piece', 'pieces', 'pine', 'ping', 'pink', 'pins',
+  'plastics', 'play', 'png', 'poem', 'pogo', 'poker', 'polymer', 'por',
+  'possess', 'post', 'posted', 'posting', 'pouch', 'power', 'poy', 'ppm',
+  'ppt', 'pray', 'prep', 'prey', 'princess', 'prix', 'prize', 'products',
+  'profit', 'prophet', 'proteins', 'pts', 'pub', 'puff', 'puppy', 'purchase',
+  'pure', 'push', 'pvc', 'qty', 'quan', 'queen', 'quest', 'quick',
+  'rain', 'raise', 'rand', 'range', 'ranges', 'rankings', 'rap', 'rated',
+  'rats', 'rave', 'raw', 'ray', 'reach', 'recently', 'recruit', 'reef',
+  'reel', 'regret', 'relying', 'remains', 'remedies', 'remind', 'remix', 'repeat',
+  'reported', 'results', 'rev', 'reward', 'rex', 'rfc', 'rgb', 'rhode',
+  'ripe', 'river', 'rms', 'rna', 'road', 'rock', 'rom', 'ronald',
+  'roof', 'roots', 'roster', 'row', 'royalty', 'rpc', 'rss', 'ruby',
+  'rust', 'sac', 'said', 'sailing', 'sake', 'sales', 'same', 'sand',
+  'sao', 'sassy', 'sat', 'savior', 'saw', 'says', 'scale', 'scanner',
+  'scary', 'score', 'scrap', 'screws', 'seconded', 'seed', 'seeks', 'seem',
+  'sentinel', 'ser', 'sets', 'sew', 'sexy', 'sgd', 'shadow', 'shah',
+  'shannon', 'shared', 'shark', 'sheep', 'sheer', 'sheet', 'shelf', 'shells',
+  'shift', 'shin', 'shine', 'shirt', 'shoe', 'shops', 'shown', 'showroom',
+  'sic', 'side', 'sight', 'silver', 'sims', 'sip', 'sire', 'sit',
+  'size', 'sized', 'skins', 'skip', 'skirt', 'sky', 'slips', 'slovakia',
+  'smart', 'smell', 'smith', 'snake', 'snap', 'snow', 'soa', 'soak',
+  'sofas', 'sol', 'solo', 'sometime', 'sonata', 'song', 'sonic', 'soonest',
+  'soul', 'south', 'span', 'spanish', 'spark', 'speed', 'spice', 'sport',
+  'sql', 'sri', 'ssh', 'star', 'stars', 'stay', 'steel', 'stems',
+  'stephen', 'stole', 'stolen', 'stone', 'stones', 'stools', 'store', 'storm',
+  'strip', 'stuff', 'stupid', 'subaru', 'such', 'suck', 'sucks', 'suction',
+  'sudden', 'sue', 'sugar', 'sums', 'sun', 'super', 'surf', 'surname',
+  'surveys', 'svcd', 'sven', 'swedish', 'sweets', 'swinger', 'sympathy', 'tabs',
+  'tag', 'tags', 'tai', 'tale', 'tampa', 'tara', 'team', 'tears',
+  'tech', 'teddy', 'tend', 'terry', 'tests', 'texas', 'thats', 'them',
+  'thence', 'theology', 'third', 'thr', 'throat', 'thunder', 'tidal', 'tiger',
+  'time', 'tired', 'titans', 'tmp', 'tnt', 'tobacco', 'tolkien', 'tom',
+  'tone', 'took', 'toolbar', 'torres', 'torso', 'tory', 'tourism', 'tourist',
+  'tower', 'toy', 'tractor', 'tragic', 'trail', 'tranny', 'trans', 'trap',
+  'tree', 'trials', 'tribe', 'trimmed', 'trina', 'trip', 'trong', 'troy',
+  'truck', 'true', 'truly', 'trump', 'trunk', 'try', 'tsn', 'ttf',
+  'tune', 'tvs', 'twiki', 'two', 'tyre', 'ufo', 'una', 'undef',
+  'underage', 'uniquely', 'united', 'unto', 'update', 'ups', 'upset', 'urges',
+  'urine', 'usa', 'usb', 'uses', 'usual', 'utc', 'utilized', 'val',
+  'valley', 'var', 'vaughan', 'vcr', 'vessel', 'vhf', 'via', 'vic',
+  'victim', 'viewer', 'vikings', 'villa', 'village', 'viola', 'visa', 'visible',
+  'visit', 'visiting', 'vocals', 'voice', 'von', 'vonage', 'vous', 'vpn',
+  'walk', 'walks', 'wap', 'war', 'warns', 'was', 'water', 'watt',
+  'wave', 'wear', 'web', 'week', 'weight', 'weird', 'wherever', 'which',
+  'wiki', 'wind', 'window', 'windows', 'wing', 'wishing', 'wit', 'witch',
+  'witty', 'wolf', 'word', 'wore', 'world', 'worn', 'worries', 'worship',
+  'worthy', 'wrap', 'writer', 'xanax', 'year', 'yeast', 'yen', 'yes',
+  'yup', 'zdnet', 'zum',
+];
 
-/** True when `word` is a word in the book. */
-export function isWord(word) {
-  return WORD_SET.has(word);
-}
+export const WORD_SET = new Set(WORDS);
+export const WORD_COUNT = WORDS.length;

@@ -1,50 +1,72 @@
-// The screenshot scenes behind ?shot=howto|play|end. Each one plays the real game
-// forward from a fresh world with a fixed seed, so the frame is what a short game
-// really looks like and the same seed always gives the same frame. No scene fakes
-// a state the game cannot reach: the play scene types real letters onto the tray,
-// the end scene forges real words and runs the clock out.
-import { forgeWord, newGame, placeTile, startGame, tick } from './state.js';
+// The screenshot scenes behind ?shot=cover|climax|shop|codex. Each one plays
+// the real rules forward from a fresh run — an autopilot that types the round's
+// own solution word and forges it, shops included — so every frame is what a
+// short game really looks like, and the same seed always gives the same frame.
+// No state is faked except the clock in the climax scene, which is burned down
+// by stepping the real timer, second by second.
 
-const SHOT_SEED = 20261204;
+import {
+  SCREEN_CODEX, SCREEN_PLAY, SCREEN_SHOP, buyUpgrade, continueShop,
+  currentSolution, forge, openCodex, startRun, tick, typeLetter,
+} from './forge.js';
 
-/** Type `word` onto the tray, letter by letter, from the rack. */
-function typeWord(game, word) {
-  for (const letter of word) {
-    const tile = game.rounds[game.roundIndex].tiles.find((item) => item.letter === letter && !item.placed);
-    if (tile) placeTile(game, tile.id);
+/** Type the current solution word and forge it, exactly. */
+function autoForgeExact(game) {
+  const word = currentSolution(game);
+  for (const ch of word) typeLetter(game, ch);
+  return forge(game);
+}
+
+/** Walk through the shop after a round, if one opened. */
+function throughShop(game) {
+  if (game.screen === SCREEN_SHOP) continueShop(game);
+}
+
+/** Forge exact words until `rounds` rounds are done, shops included. */
+function playRounds(game, rounds) {
+  let guard = 0;
+  while (game.roundsDone < rounds && guard < 40) {
+    guard += 1;
+    autoForgeExact(game);
+    throughShop(game);
   }
 }
 
-/**
- * Set `game` to the named scene (howto, play or end; any other name is howto)
- * and return the finished game.
- */
-export function stageShot(name) {
-  const game = newGame(SHOT_SEED);
-  if (name !== 'play' && name !== 'end') return game;
-  startGame(game);
-  // Round 1: forge GAME (weighs 7, the target) for real.
-  typeWord(game, 'GAME');
-  forgeWord(game);
-  // Round 2: forge CRAFT (weighs 10) for real.
-  typeWord(game, 'CRAFT');
-  forgeWord(game);
-  if (name === 'play') {
-    // Round 3 (JUMBLE, target 14): J + U + M on the tray weighs 9 — the scale
-    // tips light, the player is one heavy letter from balance.
-    typeWord(game, 'JUM');
-    game.secondsLeft = 98;
-    game.message = '"JUM" weighs 9 of 14 — add 5 more weight.';
-    game.messageKind = 'info';
-    return game;
+export function stageShot(name, game) {
+  if (name === 'cover') {
+    // Mid-game Classic: two rounds banked, third round half-forged.
+    startRun(game, 'classic');
+    playRounds(game, 2);
+    const word = currentSolution(game);
+    for (const ch of word.slice(0, 3)) typeLetter(game, ch);
+    return { screen: SCREEN_PLAY };
   }
-  // End scene: forge the last three rounds for real, then run the clock out.
-  typeWord(game, 'JUMBLE');
-  forgeWord(game);
-  typeWord(game, 'PUZZLE');
-  forgeWord(game);
-  typeWord(game, 'WIZARD');
-  forgeWord(game);
-  tick(game, game.secondsLeft);
-  return game;
+  if (name === 'climax') {
+    // Blitz, five exact forges in, timer burned to its last seconds.
+    startRun(game, 'blitz');
+    playRounds(game, 5);
+    let guard = 0;
+    while (game.timeLeft > 8 && guard < 200) {
+      guard += 1;
+      tick(game, 1);
+    }
+    const word = currentSolution(game);
+    for (const ch of word.slice(0, 2)) typeLetter(game, ch);
+    return { screen: SCREEN_PLAY };
+  }
+  if (name === 'shop') {
+    // One exact forge, then the smithy with a purchase already made.
+    startRun(game, 'classic');
+    autoForgeExact(game);
+    buyUpgrade(game, 'reveal');
+    return { screen: SCREEN_SHOP };
+  }
+  if (name === 'codex') {
+    // Three rounds banked (feats earned), then the codex open.
+    startRun(game, 'classic');
+    playRounds(game, 3);
+    openCodex(game);
+    return { screen: SCREEN_CODEX };
+  }
+  return { screen: 'title' };
 }
