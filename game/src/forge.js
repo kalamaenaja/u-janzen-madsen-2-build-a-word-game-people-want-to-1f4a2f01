@@ -1,629 +1,385 @@
-// WORDWEIGHT v2 — the rules, and nothing but the rules. No drawing here, no
-// input here: a plain state machine the painter reads and the keyboard drives,
-// so the screenshot autopilot plays the exact same game a human plays.
-//
-// The run: pick a mode, and each round the scale names one exact target — the
-// weight of a word from the dictionary. The rack always holds that word's
-// letters, plus fillers. Type letters (or click tiles) to build a word, Enter
-// to forge it. An exact forge balances the scale: big points, combo up, coins
-// in. A real word that misses the target still scores a little, spends its
-// tiles and breaks the combo. A non-word is refused outright. Between rounds
-// (every mode but Blitz) the shop opens; when the sand runs out, or the last
-// round is forged, the results screen totals the run.
+// WORDWEIGHT v2 — the forge: rounds, racks, targets, scoring and the shop.
+// Pure game logic, no DOM: it takes a run, a seeded rng and the dictionary,
+// and answers every question the renderer and the input handler ask.
+// A run is plain data, so a screenshot preset can build one deterministically.
 
-import {
-  BEST_KEY, COINS, COMBO_CAP, HINT_COST, MIN_WORD, NEAR, RACK_SIZE, RANKS,
-} from './config.js';
-import { createRandom, pick, roll, shuffled } from './rng.js';
-import { LETTER_WEIGHTS, isPrime, wordWeight } from './letters.js';
-import { WORDS, WORD_SET, WORD_COUNT } from './words.js';
-import { MODE_BY_ID } from './modes.js';
-import { TWIST_BY_ID, TWIST_IDS } from './twists.js';
-import { FEAT_BY_ID } from './feats.js';
-import { UPGRADE_BY_ID } from './shop.js';
+import { BASE_POINTS, CHAIN_BONUS_PER_LEVEL, EXTRA_SAND_SECONDS, MAX_COMBO, MAX_WORD_LEN, RACK_SIZE, TIME_BONUS_PER_SECOND } from './config.js';
+import { DICTIONARY, isDictionaryWord } from './words.js';
+import { isPrime, weightOfLetter, weightOfWord } from './letters.js';
+import { randPick, shuffled } from './rng.js';
+import { modeById } from './modes.js';
+import { canBuy, ownedCount, upgradeById } from './shop.js';
+import { TWISTS, twistsForRound } from './twists.js';
+import { unlockedFeats } from './feats.js';
 
-export const SCREEN_TITLE = 'title';
-export const SCREEN_PLAY = 'play';
-export const SCREEN_SHOP = 'shop';
-export const SCREEN_CODEX = 'codex';
-export const SCREEN_OVER = 'over';
-export const SCREEN_PAUSED = 'paused';
+/** The lightest target the scale ever asks for (keeps rust from asking the impossible). */
+const MIN_TARGET = 20;
+/** The heaviest target the scale ever asks for. */
+const MAX_TARGET = 120;
+/** A word shorter than this cannot be forged. */
+const MIN_WORD_LEN = 3;
 
-export { WORD_COUNT };
-
-const LIFETIME_KEY = 'wordweight-v2.lifetime';
-const FEATS_KEY = 'wordweight-v2.feats';
-
-function readInt(key) {
-  try {
-    return Number.parseInt(window.localStorage.getItem(key) ?? '0', 10) || 0;
-  } catch {
-    return 0;
-  }
-}
-
-function readList(key) {
-  try {
-    const raw = window.localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveBest(value) {
-  try {
-    window.localStorage.setItem(BEST_KEY, String(value));
-  } catch { /* private windows: the best lasts this visit only */ }
-}
-
-function saveList(key, list) {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(list));
-  } catch { /* ignore */ }
-}
-
-/** Today's Daily seed, from the calendar date: same puzzle for everyone. */
-export function dailySeed() {
-  const now = new Date();
-  return now.getFullYear() * 10000 + (now.getMonth() + 1) * 100 + now.getDate();
-}
-
-export function createGame(rng, seed) {
-  const game = {
-    rng,
+/** A fresh run: mode, seed, score, combo, sand, statistics, shop and feats. */
+export function createRun(modeId, seed, rng) {
+  const mode = modeById(modeId);
+  return {
+    mode,
     seed,
-    screen: SCREEN_TITLE,
-    returnTo: SCREEN_TITLE,
-    modeId: 'classic',
-    mode: MODE_BY_ID.classic,
+    rng,
+    screen: 'title',
     round: 0,
-    roundsDone: 0,
-    timeLeft: 0,
-    timeMax: 0,
     score: 0,
-    coins: 0,
     combo: 0,
-    bestCombo: 0,
-    forged: 0,
-    exactCount: 0,
-    nearCount: 0,
-    skippedCount: 0,
-    tray: [],
-    attempt: [],
-    solution: '',
-    solution2: '',
-    target: 0,
-    target2: 0,
-    chainStep: 0,
-    chainNeeded: 1,
-    twist: null,
-    message: 'Pick a mode — or press 1–4.',
-    messageKind: 'info',
-    pending: { unrust: false, thaw: false, wild: false, reveal: false },
-    windArmed: false,
-    windUsed: false,
-    owned: {},
-    feats: readList(FEATS_KEY),
-    featToast: '',
-    featToastUntil: 0,
-    lifetime: readInt(LIFETIME_KEY),
-    best: readInt(BEST_KEY),
-    results: null,
-    tileSeq: 0,
-    hintShown: 0,
+    sandLeft: mode.sandSeconds,
+    sandTotal: mode.sandSeconds,
+    roundData: null,
+    stats: {
+      forges: 0, misses: 0, bestCombo: 0, bestChain: 0, primeForges: 0, wildForges: 0,
+      upgradesBought: 0, perfectRounds: 0, fastestForgeMs: Infinity, finishedMode: null,
+      longestWord: 0, roundsWon: 0,
+    },
+    feats: new Set(),
+    shopOwned: {},
+    lensOwned: false,
+    wildNext: 0,
+    steadyNext: false,
+    hintNext: null,
+    skipTokens: 0,
+    usedSolutions: new Set(),
+    log: [],
   };
-  return game;
 }
 
-/** The word the player has built so far, as a string. */
-export function attemptWord(game) {
-  return game.attempt.map((a) => a.letter).join('');
+/** The target the scale asks for right now (rust may have lowered it since the round began). */
+export function liveTarget(run) {
+  const round = run.roundData;
+  if (!round) return 0;
+  const usedThisRound = (run.sandTotal - run.sandLeft) - (run.sandTotal - round.sandAtStart);
+  const rustTicks = round.rustPer10s > 0 ? Math.max(0, Math.floor(usedThisRound / 10)) : 0;
+  return Math.max(MIN_TARGET, round.target - rustTicks * round.rustPer10s);
 }
 
-/** What the built word weighs, from the tiles it spent. */
-export function attemptWeight(game) {
-  return game.attempt.reduce((sum, a) => sum + a.weight, 0);
-}
-
-/** The target the scale is asking for right now (second half of a chain included). */
-export function currentTarget(game) {
-  return game.chainStep === 1 ? game.target2 : game.target;
-}
-
-/** The solution word for the target being asked right now. */
-export function currentSolution(game) {
-  return game.chainStep === 1 ? game.solution2 : game.solution;
-}
-
-function setMessage(game, text, kind = 'info') {
-  game.message = text;
-  game.messageKind = kind;
-}
-
-function unlockFeat(game, id) {
-  if (game.feats.includes(id)) return;
-  game.feats.push(id);
-  saveList(FEATS_KEY, game.feats);
-  game.featToast = `FEAT UNLOCKED — ${FEAT_BY_ID[id].name}`;
-  game.featToastUntil = Date.now() + 3500;
-}
-
-function checkFeats(game, event) {
-  if (event === 'forge') {
-    if (game.forged === 1) unlockFeat(game, 'first-forge');
-    if (game.lifetime >= 25) unlockFeat(game, 'wordsmith');
+/** The weight of the word on the anvil right now (double letter and wild tiles counted). */
+export function currentWeight(run) {
+  const round = run.roundData;
+  if (!round) return 0;
+  let total = 0;
+  for (const idx of round.current) {
+    const tile = round.rack[idx];
+    const letter = tile.wild ? (tile.asLetter ?? 'A') : tile.letter;
+    let w = weightOfLetter(letter);
+    if (round.doubleLetter && letter === round.doubleLetter) w *= 2;
+    total += w;
   }
-  if (event === 'exact') {
-    if (game.combo >= 3) unlockFeat(game, 'hat-trick');
-    if (game.combo >= 5) unlockFeat(game, 'combo-5');
-    if (game.twist?.id === 'prime') unlockFeat(game, 'prime-smith');
-    if (game.twist?.id === 'rust') unlockFeat(game, 'rust-breaker');
-    if (game.twist?.id === 'frost') unlockFeat(game, 'frost-melt');
-    if (game.attempt.some((a) => a.wild)) unlockFeat(game, 'wild-card');
-    if (game.score >= 1000) unlockFeat(game, 'thousand');
-    if (game.modeId === 'blitz' && game.forged >= 10) unlockFeat(game, 'blitz-10');
-  }
-  if (event === 'chain') unlockFeat(game, 'chain-gang');
-  if (event === 'marathon') unlockFeat(game, 'marathoner');
+  return total;
 }
 
-function effectiveWeight(game, letter) {
-  let weight = LETTER_WEIGHTS[letter];
-  if (game.twist?.id === 'double' && game.twist.doubleLetter === letter) weight *= 2;
-  return weight;
+/** The word on the anvil right now, as the player typed it. */
+export function currentWord(run) {
+  const round = run.roundData;
+  if (!round) return '';
+  return round.current.map((idx) => {
+    const tile = round.rack[idx];
+    return tile.wild ? (tile.asLetter ?? '?') : tile.letter;
+  }).join('');
 }
 
-function pickSolution(game, primeOnly, maxLen) {
-  for (let tries = 0; tries < 200; tries += 1) {
-    const word = pick(game.rng, WORDS).toUpperCase();
-    if (word.length > maxLen) continue;
-    if (primeOnly && !isPrime(wordWeight(word))) continue;
-    return word;
-  }
-  return 'GAME';
+/** Pick a solution word the rack can be built from (weight in range, unused this run). */
+function pickSolution(run, primeOnly) {
+  const fresh = DICTIONARY.filter((w) => {
+    const wt = weightOfWord(w);
+    if (wt < MIN_TARGET || wt > MAX_TARGET) return false;
+    if (w.length > 10) return false;
+    if (run.usedSolutions.has(w)) return false;
+    if (primeOnly && !isPrime(wt)) return false;
+    return true;
+  });
+  const pool = fresh.length > 0 ? fresh : DICTIONARY.filter((w) => {
+    const wt = weightOfWord(w);
+    return wt >= MIN_TARGET && wt <= MAX_TARGET && (!primeOnly || isPrime(wt));
+  });
+  return randPick(run.rng, pool);
 }
 
-/** Roll this round's twist (round 1 is always clean), honouring shop charms. */
-function rollTwist(game) {
-  if (game.round === 1) return null;
-  let ids = TWIST_IDS.slice();
-  if (game.pending.unrust) ids = ids.filter((id) => id !== 'rust');
-  if (game.pending.thaw) ids = ids.filter((id) => id !== 'frost');
-  const id = pick(game.rng, ids);
-  const base = TWIST_BY_ID[id];
-  return { ...base };
-}
-
-function buildTray(game) {
-  const twist = game.twist;
-  const tiles = [];
-  const addTile = (letter, state = 'ok') => {
-    const tile = {
-      id: game.tileSeq++,
-      letter,
-      weight: letter === '★' ? 0 : effectiveWeight(game, letter),
-      state,
-      used: false,
-    };
-    tiles.push(tile);
-    return tile;
-  };
-
-  // The solution's letters first — the rack always holds a way through.
-  const letters = (game.solution + game.solution2).split('');
-  for (const letter of letters) addTile(letter);
-
-  // Twist dressing, on filler tiles only.
-  if (twist?.id === 'rust') {
-    const inSolution = new Set(letters);
-    const rustable = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').filter((c) => !inSolution.has(c));
-    twist.letters = shuffled(game.rng, rustable).slice(0, 2);
-  }
-  if (twist?.id === 'double') {
-    twist.doubleLetter = pick(game.rng, letters);
-  }
-  if (twist?.id === 'wild' || game.pending.wild) {
-    addTile('★', 'wild');
-  }
-
-  // Fillers up to a full rack.
+/** Build a rack: the solution's letters plus fillers, shuffled, twists applied after.
+ * Every tile letter is uppercase: typing uppercases its input, so a lowercase
+ * solution tile could never be typed (it failed every forge in the first playtest). */
+function buildRack(run, solution) {
+  const tiles = solution.split('').map((letter) => ({
+    letter: letter.toUpperCase(), wild: false, frozen: false, inSolution: true, used: false, asLetter: null,
+  }));
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   while (tiles.length < RACK_SIZE) {
-    const letter = alphabet[roll(game.rng, 26)];
-    addTile(letter);
-  }
-
-  // Mark the twist's tiles: rust locks its letters, frost freezes three fillers.
-  if (twist?.id === 'rust') {
-    for (const tile of tiles) if (twist.letters.includes(tile.letter)) tile.state = 'rust';
-  }
-  if (twist?.id === 'frost') {
-    const fillers = tiles.filter((t, i) => i >= letters.length && t.state === 'ok');
-    twist.frozen = shuffled(game.rng, fillers).slice(0, 3).map((t) => t.id);
-    for (const tile of tiles) if (twist.frozen.includes(tile.id)) tile.state = 'frost';
-  }
-
-  // Re-weigh every tile now the double letter is known.
-  for (const tile of tiles) {
-    if (tile.letter !== '★') tile.weight = effectiveWeight(game, tile.letter);
-  }
-  game.tray = shuffled(game.rng, tiles);
-
-  // The target is the solution's weight on THESE tiles — doubled letters included.
-  const weigh = (word) => word.split('').reduce((sum, c) => sum + effectiveWeight(game, c), 0);
-  game.target = weigh(game.solution);
-  game.target2 = game.solution2 ? weigh(game.solution2) : 0;
-}
-
-function ensureSolvable(game) {
-  const need = (game.chainStep === 1 ? game.solution2 : game.solution).split('');
-  const have = {};
-  for (const tile of game.tray) {
-    if (!tile.used && tile.state === 'ok') have[tile.letter] = (have[tile.letter] ?? 0) + 1;
-  }
-  for (const letter of need) {
-    if ((have[letter] ?? 0) > 0) {
-      have[letter] -= 1;
-      continue;
-    }
-    // Swap a filler tile for the missing solution letter.
-    const filler = game.tray.find((t) => !t.used && t.state === 'ok' && !need.includes(t.letter));
-    if (!filler) break;
-    filler.letter = letter;
-    filler.weight = effectiveWeight(game, letter);
-  }
-}
-
-export function startRun(game, modeId) {
-  const mode = MODE_BY_ID[modeId] ?? MODE_BY_ID.classic;
-  game.modeId = mode.id;
-  game.mode = mode;
-  game.rng = createRandom(mode.id === 'daily' ? dailySeed() : (game.seed ^ roll(game.rng, 65536)));
-  game.screen = SCREEN_PLAY;
-  game.round = 0;
-  game.roundsDone = 0;
-  game.timeLeft = mode.seconds;
-  game.timeMax = mode.seconds;
-  game.score = 0;
-  game.coins = 0;
-  game.combo = 0;
-  game.bestCombo = 0;
-  game.forged = 0;
-  game.exactCount = 0;
-  game.nearCount = 0;
-  game.skippedCount = 0;
-  game.pending = { unrust: false, thaw: false, wild: false, reveal: false };
-  game.windArmed = false;
-  game.windUsed = false;
-  game.owned = {};
-  game.results = null;
-  game.hintShown = 0;
-  beginRound(game);
-  setMessage(game, `${mode.name} — forge a word that weighs exactly ${game.target}.`, 'info');
-}
-
-export function beginRound(game) {
-  game.round = game.roundsDone + 1;
-  game.chainStep = 0;
-  game.chainNeeded = 1;
-  game.attempt = [];
-  game.hintShown = 0;
-  game.twist = rollTwist(game);
-  if (game.twist?.id === 'chain') {
-    game.chainNeeded = 2;
-    game.solution = pickSolution(game, false, 5);
-    let second = pickSolution(game, false, 5);
-    while (second === game.solution) second = pickSolution(game, false, 5);
-    game.solution2 = second;
-  } else if (game.twist?.id === 'prime') {
-    game.solution = pickSolution(game, true, 8);
-    game.solution2 = '';
-  } else {
-    game.solution = pickSolution(game, false, 8);
-    game.solution2 = '';
-  }
-  buildTray(game);
-  if (game.pending.reveal) {
-    game.pending.reveal = false;
-    setMessage(game, `LODESTONE — the solution starts with ${game.solution[0]}.`, 'info');
-  } else {
-    const twistLine = game.twist ? ` ${game.twist.name} — ${game.twist.blurb}` : '';
-    setMessage(game, `Round ${game.round} — forge a word that weighs exactly ${game.target}.${twistLine}`, 'info');
-  }
-  game.pending.unrust = false;
-  game.pending.thaw = false;
-  game.pending.wild = false;
-}
-
-/** Find a spendable tile for `letter`: an exact match first, then the ★ wild. */
-function findTile(game, letter) {
-  if (game.twist?.id === 'rust' && game.twist.letters?.includes(letter)) return { blocked: 'rust' };
-  const exact = game.tray.find((t) => !t.used && t.letter === letter && t.state === 'ok');
-  if (exact) return { tile: exact, wild: false };
-  const frozen = game.tray.find((t) => !t.used && t.letter === letter && t.state === 'frost');
-  if (frozen && !game.tray.some((t) => !t.used && t.letter === letter && t.state === 'ok')) {
-    const wild = game.tray.find((t) => !t.used && t.state === 'wild');
-    if (wild) return { tile: wild, wild: true };
-    return { blocked: 'frost' };
-  }
-  const wild = game.tray.find((t) => !t.used && t.state === 'wild');
-  if (wild) return { tile: wild, wild: true };
-  return { blocked: 'rack' };
-}
-
-export function typeLetter(game, raw) {
-  const letter = raw.toUpperCase();
-  if (!/^[A-Z]$/.test(letter)) return false;
-  if (game.attempt.length >= 8) {
-    setMessage(game, 'The word is long enough — forge it or clear it.', 'bad');
-    return false;
-  }
-  const found = findTile(game, letter);
-  if (found.blocked === 'rust') {
-    setMessage(game, `${letter} is rusted shut this round — forge around it.`, 'bad');
-    return false;
-  }
-  if (found.blocked === 'frost') {
-    setMessage(game, `${letter} is frozen — forge any word to thaw the rack.`, 'bad');
-    return false;
-  }
-  if (found.blocked === 'rack') {
-    setMessage(game, `No ${letter} tile on the rack — forge from what is there.`, 'bad');
-    return false;
-  }
-  found.tile.used = true;
-  game.attempt.push({ tile: found.tile, letter, weight: found.wild ? 0 : found.tile.weight, wild: found.wild });
-  return true;
-}
-
-/** Clicking a rack tile types its letter; clicking a spent tile takes it back. */
-export function clickTile(game, index) {
-  const tile = game.tray[index];
-  if (!tile) return false;
-  if (tile.used) {
-    const at = game.attempt.findIndex((a) => a.tile === tile);
-    if (at >= 0) {
-      game.attempt.splice(at, 1);
-      tile.used = false;
-    }
-    return true;
-  }
-  if (tile.state === 'wild') {
-    setMessage(game, 'The ★ is wild — type any letter to spend it.', 'info');
-    return false;
-  }
-  return typeLetter(game, tile.letter);
-}
-
-export function backspace(game) {
-  const last = game.attempt.pop();
-  if (last) last.tile.used = false;
-  return !!last;
-}
-
-export function clearAttempt(game) {
-  for (const a of game.attempt) a.tile.used = false;
-  game.attempt = [];
-}
-
-function thawRack(game) {
-  if (game.twist?.id !== 'frost') return;
-  for (const tile of game.tray) if (tile.state === 'frost') tile.state = 'ok';
-}
-
-function refillRack(game) {
-  game.tray = game.tray.filter((t) => !t.used);
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-  while (game.tray.length < RACK_SIZE) {
-    const letter = alphabet[roll(game.rng, 26)];
-    game.tray.push({
-      id: game.tileSeq++,
-      letter,
-      weight: effectiveWeight(game, letter),
-      state: 'ok',
-      used: false,
+    tiles.push({
+      letter: alphabet[Math.floor(run.rng() * 26)],
+      wild: false, frozen: false, inSolution: false, used: false, asLetter: null,
     });
   }
-  game.tray = shuffled(game.rng, game.tray);
-  ensureSolvable(game);
+  const rack = shuffled(run.rng, tiles);
+  if (run.wildNext > 0) {
+    const fillers = rack.map((t, i) => i).filter((i) => !rack[i].inSolution);
+    const at = fillers.length > 0 ? fillers[0] : 0;
+    rack[at].wild = true;
+    rack[at].letter = '?';
+    run.wildNext -= 1;
+  }
+  return rack;
 }
 
-function roundComplete(game) {
-  game.roundsDone += 1;
-  game.attempt = [];
-  if (game.twist?.id === 'chain') checkFeats(game, 'chain');
-  if (game.mode.rounds > 0 && game.roundsDone >= game.mode.rounds) {
-    endRun(game, 'done');
-    return;
-  }
-  if (game.modeId === 'blitz') {
-    beginRound(game);
-    return;
-  }
-  game.screen = SCREEN_SHOP;
-  setMessage(game, `Round ${game.round} balanced. Spend your coins, then forge on.`, 'good');
-}
-
-export function forge(game) {
-  const word = attemptWord(game);
-  if (word.length < MIN_WORD) {
-    setMessage(game, `Too short — the scale wants at least ${MIN_WORD} letters.`, 'bad');
-    return { ok: false, reason: 'short' };
-  }
-  if (!WORD_SET.has(word.toLowerCase())) {
-    setMessage(game, `${word} is not a word I know — try another.`, 'bad');
-    clearAttempt(game);
-    return { ok: false, reason: 'not-word' };
-  }
-  const weight = attemptWeight(game);
-  const target = currentTarget(game);
-  const usedWild = game.attempt.some((a) => a.wild);
-  game.forged += 1;
-  game.lifetime += 1;
-  try {
-    window.localStorage.setItem(LIFETIME_KEY, String(game.lifetime));
-  } catch { /* ignore */ }
-  thawRack(game);
-
-  if (weight === target) {
-    const mult = Math.min(game.combo + 1, COMBO_CAP);
-    let points = weight * 2 * mult + Math.floor(game.timeLeft / 30) * 5;
-    if (game.twist?.id === 'prime') points = Math.round(points * 1.5);
-    game.score += points;
-    game.coins += COINS.exact;
-    game.exactCount += 1;
-    game.combo += 1;
-    game.bestCombo = Math.max(game.bestCombo, game.combo);
-    checkFeats(game, 'forge');
-    checkFeats(game, 'exact');
-    const comboText = game.combo > 1 ? ` COMBO ×${Math.min(game.combo, COMBO_CAP)}!` : '';
-    if (game.chainNeeded === 2 && game.chainStep === 0) {
-      game.chainStep = 1;
-      game.attempt = [];
-      setMessage(game, `${word} weighs ${weight} — EXACT!${comboText} CHAIN 1/2 — now forge ${game.target2}.`, 'good');
-      return { ok: true, exact: true, points, chain: true };
-    }
-    setMessage(game, `${word} weighs ${weight} — EXACT! +${points} points, +${COINS.exact} coins.${comboText}`, 'good');
-    roundComplete(game);
-    return { ok: true, exact: true, points };
-  }
-
-  const off = Math.abs(weight - target);
-  const points = Math.max(NEAR.floor, NEAR.base - NEAR.perOff * off);
-  game.score += points;
-  game.coins += COINS.near;
-  game.nearCount += 1;
-  game.combo = 0;
-  setMessage(game, `${word} weighs ${weight} — target ${target}, off by ${off}. +${points} points. The scale stays hungry.`, 'info');
-  refillRack(game);
-  game.attempt = [];
-  checkFeats(game, 'forge');
-  return { ok: true, exact: false, points, off };
-}
-
-export function skipRound(game) {
-  game.skippedCount += 1;
-  game.combo = 0;
-  setMessage(game, `Skipped round ${game.round} — the scale keeps the secret.`, 'info');
-  roundComplete(game);
-}
-
-export function hint(game) {
-  if (game.coins < HINT_COST) {
-    setMessage(game, `A hint costs ${HINT_COST} coins — forge something first.`, 'bad');
-    return false;
-  }
-  const solution = currentSolution(game);
-  const letter = solution[Math.min(game.hintShown, solution.length - 1)];
-  game.coins -= HINT_COST;
-  game.hintShown += 1;
-  setMessage(game, `HINT — the word ${game.hintShown > 1 ? 'continues' : 'starts'} with ${letter}. (${solution.slice(0, game.hintShown)}…)`, 'info');
-  return true;
-}
-
-export function buyUpgrade(game, id) {
-  const upgrade = UPGRADE_BY_ID[id];
-  if (!upgrade) return false;
-  if (game.coins < upgrade.cost) {
-    setMessage(game, `${upgrade.name} costs ${upgrade.cost} coins — you hold ${game.coins}.`, 'bad');
-    return false;
-  }
-  game.coins -= upgrade.cost;
-  game.owned[id] = (game.owned[id] ?? 0) + 1;
-  if (id === 'clock') {
-    game.timeLeft += 20;
-    setMessage(game, 'EXTRA SAND — +20 seconds poured into the timer.', 'good');
-  } else if (id === 'unrust') {
-    game.pending.unrust = true;
-    setMessage(game, 'OIL CAN — no rust next round.', 'good');
-  } else if (id === 'thaw') {
-    game.pending.thaw = true;
-    setMessage(game, 'BRAZIER — no frost next round.', 'good');
-  } else if (id === 'reveal') {
-    game.pending.reveal = true;
-    setMessage(game, 'LODESTONE — the next solution’s first letter will show.', 'good');
-  } else if (id === 'wild') {
-    game.pending.wild = true;
-    setMessage(game, 'WILD TILE — a ★ joins the next round’s rack.', 'good');
-  } else if (id === 'wind') {
-    game.windArmed = true;
-    setMessage(game, 'SECOND WIND — +30s when the timer hits 10s.', 'good');
-  }
-  return true;
-}
-
-export function continueShop(game) {
-  beginRound(game);
-  game.screen = SCREEN_PLAY;
-}
-
-export function tick(game, dt) {
-  if (game.screen !== SCREEN_PLAY) return;
-  game.timeLeft -= dt;
-  if (game.timeLeft <= 10 && game.windArmed && !game.windUsed) {
-    game.windUsed = true;
-    game.windArmed = false;
-    game.timeLeft += 30;
-    setMessage(game, 'SECOND WIND — +30 seconds!', 'good');
-  }
-  if (game.timeLeft <= 0) {
-    game.timeLeft = 0;
-    endRun(game, 'time');
-  }
-}
-
-export function rankFor(score) {
-  let title = RANKS[0].title;
-  for (const rank of RANKS) if (score >= rank.at) title = rank.title;
-  return title;
-}
-
-export function endRun(game, reason) {
-  game.screen = SCREEN_OVER;
-  if (game.modeId === 'marathon' && game.roundsDone >= 12) checkFeats(game, 'marathon');
-  const isBest = game.score > game.best;
-  if (isBest) {
-    game.best = game.score;
-    saveBest(game.score);
-  }
-  game.results = {
-    reason,
-    score: game.score,
-    forged: game.forged,
-    exact: game.exactCount,
-    near: game.nearCount,
-    skipped: game.skippedCount,
-    bestCombo: game.bestCombo,
-    coins: game.coins,
-    rank: rankFor(game.score),
-    isBest,
-    modeName: game.mode.name,
+/** Start the next round: twists, solution, rack, and the sandglass note. */
+export function startRound(run) {
+  run.round += 1;
+  const steady = run.steadyNext;
+  run.steadyNext = false;
+  let twists = twistsForRound(run.round, run.rng);
+  if (steady) twists = twists.filter((t) => t.id !== 'rust' && t.id !== 'frost');
+  const primeOnly = twists.some((t) => t.id === 'prime');
+  const solution = pickSolution(run, primeOnly);
+  run.usedSolutions.add(solution);
+  const round = {
+    number: run.round,
+    solution,
+    target: weightOfWord(solution),
+    rack: [],
+    current: [],
+    twists,
+    rustPer10s: 0,
+    frozenCount: 0,
+    doubleLetter: null,
+    primeOnly,
+    misses: 0,
+    hint: null,
+    sandAtStart: run.sandLeft,
+    startedAtMs: Date.now(),
   };
-}
-
-export function toTitle(game) {
-  game.screen = SCREEN_TITLE;
-  game.message = 'Pick a mode — or press 1–4.';
-  game.messageKind = 'info';
-}
-
-export function openCodex(game) {
-  game.returnTo = game.screen;
-  game.screen = SCREEN_CODEX;
-}
-
-export function closeCodex(game) {
-  game.screen = game.returnTo === SCREEN_CODEX ? SCREEN_TITLE : game.returnTo;
-}
-
-export function pauseGame(game) {
-  if (game.screen === SCREEN_PLAY) {
-    game.screen = SCREEN_PAUSED;
-    setMessage(game, 'Paused — the sand waits for you.', 'info');
+  round.rack = buildRack(run, solution);
+  const ctx = {
+    rng: run.rng,
+    shuffled: (arr) => shuffled(run.rng, arr),
+    pick: (arr) => randPick(run.rng, arr),
+  };
+  for (const twist of twists) twist.apply(round, ctx);
+  run.roundData = round;
+  if (run.hintNext) {
+    round.hint = findHint(run);
+    run.hintNext = false;
   }
+  run.screen = 'play';
+  return round;
 }
 
-export function resumeGame(game) {
-  if (game.screen === SCREEN_PAUSED) game.screen = SCREEN_PLAY;
+/** A free rack tile holding this letter (a wild tile stands in when no tile matches). */
+function tileForLetter(run, letter) {
+  const round = run.roundData;
+  const free = round.rack.map((t, i) => i).filter((i) => !round.rack[i].used && !round.rack[i].frozen);
+  const exact = free.find((i) => round.rack[i].letter === letter && !round.rack[i].wild);
+  if (exact !== undefined) return { index: exact, asLetter: null };
+  const wild = free.find((i) => round.rack[i].wild);
+  if (wild !== undefined) return { index: wild, asLetter: letter };
+  return null;
+}
+
+/** Type a letter onto the anvil (or false when no tile can take it). */
+export function typeLetter(run, letter) {
+  const round = run.roundData;
+  if (!round || run.screen !== 'play') return false;
+  if (round.current.length >= MAX_WORD_LEN) return false;
+  const found = tileForLetter(run, letter.toUpperCase());
+  if (!found) return false;
+  round.rack[found.index].used = true;
+  if (found.asLetter) round.rack[found.index].asLetter = found.asLetter;
+  round.current.push(found.index);
+  return true;
+}
+
+/** Click a rack tile: uses it when it is free (a wild tile waits for a typed letter). */
+export function clickTile(run, index) {
+  const round = run.roundData;
+  if (!round || run.screen !== 'play') return false;
+  const tile = round.rack[index];
+  if (!tile || tile.used || tile.frozen || tile.wild) return false;
+  if (round.current.length >= MAX_WORD_LEN) return false;
+  tile.used = true;
+  round.current.push(index);
+  return true;
+}
+
+/** Take the last letter off the anvil. */
+export function removeLast(run) {
+  const round = run.roundData;
+  if (!round || round.current.length === 0) return false;
+  const idx = round.current.pop();
+  round.rack[idx].used = false;
+  round.rack[idx].asLetter = null;
+  return true;
+}
+
+/** Clear the whole word off the anvil. */
+export function clearWord(run) {
+  const round = run.roundData;
+  if (!round) return;
+  for (const idx of round.current) {
+    round.rack[idx].used = false;
+    round.rack[idx].asLetter = null;
+  }
+  round.current = [];
+}
+
+/** The weight a word actually forges at this round: a doubled letter counts twice.
+ * (The hint used to compare plain dictionary weights, so on a double-weight round
+ * it named a word that would forge heavy and miss — the player got a wrong hint.) */
+function effectiveWeight(run, word) {
+  const round = run.roundData;
+  let total = weightOfWord(word);
+  if (round && round.doubleLetter) {
+    const extra = weightOfLetter(round.doubleLetter);
+    for (const ch of word.toUpperCase()) if (ch === round.doubleLetter) total += extra;
+  }
+  return total;
+}
+
+/** One word that fits the live target and can be built from this rack (or null). */
+export function findHint(run) {
+  const round = run.roundData;
+  if (!round) return null;
+  const target = liveTarget(run);
+  for (const word of DICTIONARY) {
+    if (effectiveWeight(run, word) !== target) continue;
+    if (canBuildFromRack(round, word)) return word;
+  }
+  return null;
+}
+
+/** True when the rack's free tiles can spell this word (a wild tile covers any letter). */
+function canBuildFromRack(round, word) {
+  const free = round.rack.filter((t) => !t.used && !t.frozen);
+  const letters = free.map((t) => (t.wild ? null : t.letter));
+  let wilds = free.filter((t) => t.wild).length;
+  const counts = {};
+  for (const letter of letters) {
+    if (letter === null) continue;
+    counts[letter] = (counts[letter] ?? 0) + 1;
+  }
+  for (const ch of word.toUpperCase()) {
+    if ((counts[ch] ?? 0) > 0) counts[ch] -= 1;
+    else if (wilds > 0) wilds -= 1;
+    else return false;
+  }
+  return true;
+}
+
+/** The forge attempt: checks the word, pays out or records a miss. */
+export function tryForge(run) {
+  const round = run.roundData;
+  if (!round || run.screen !== 'play') return { ok: false, reason: 'not-playing' };
+  const word = currentWord(run);
+  const target = liveTarget(run);
+  if (word.length < MIN_WORD_LEN) {
+    return miss(run, `Too short — forge at least ${MIN_WORD_LEN} letters.`);
+  }
+  if (word.includes('?')) {
+    return miss(run, 'A wild tile still needs its letter — type one.');
+  }
+  if (!isDictionaryWord(word)) {
+    return miss(run, `"${word}" is not in the dictionary.`);
+  }
+  const weight = currentWeight(run);
+  if (weight !== target) {
+    return miss(run, `"${word}" weighs ${weight} — the scale asks for ${target}.`);
+  }
+  const usedWild = round.current.some((idx) => round.rack[idx].wild);
+  run.combo += 1;
+  const multiplier = Math.min(run.combo, MAX_COMBO);
+  const chainBonus = CHAIN_BONUS_PER_LEVEL * run.combo * (round.twists.some((t) => t.id === 'chain') ? 2 : 1);
+  const timeBonus = TIME_BONUS_PER_SECOND * Math.floor(run.sandLeft);
+  const points = Math.round((BASE_POINTS + timeBonus + chainBonus) * multiplier * run.mode.points);
+  run.score += points;
+  const stats = run.stats;
+  stats.forges += 1;
+  stats.bestCombo = Math.max(stats.bestCombo, run.combo);
+  stats.bestChain = Math.max(stats.bestChain, run.combo);
+  stats.longestWord = Math.max(stats.longestWord, word.length);
+  if (isPrime(target)) stats.primeForges += 1;
+  if (usedWild) stats.wildForges += 1;
+  const elapsedMs = round.startedAtMs > 0 ? Date.now() - round.startedAtMs : Infinity;
+  stats.fastestForgeMs = Math.min(stats.fastestForgeMs, elapsedMs);
+  if (round.misses === 0) stats.perfectRounds += 1;
+  stats.roundsWon += 1;
+  run.feats = unlockedFeats(run.stats);
+  const message = `FORGED "${word}" — ${weight} exactly! +${points} points (combo ×${multiplier}).`;
+  run.log.push(message);
+  clearWord(run);
+  if (run.round >= run.mode.rounds) {
+    stats.finishedMode = run.mode.id;
+    run.feats = unlockedFeats(run.stats);
+    run.screen = 'victory';
+    return { ok: true, points, word, message, finished: true };
+  }
+  run.screen = 'shop';
+  return { ok: true, points, word, message, finished: false };
+}
+
+/** A missed forge: the combo breaks and the anvil clears. */
+function miss(run, reason) {
+  const round = run.roundData;
+  run.combo = 0;
+  round.misses += 1;
+  run.stats.misses += 1;
+  clearWord(run);
+  run.log.push(reason);
+  return { ok: false, reason };
+}
+
+/** Buy a shop upgrade (between rounds): pays from the score, applies the effect. */
+export function buyUpgrade(run, id) {
+  const upgrade = upgradeById(id);
+  if (!upgrade) return { ok: false, reason: 'no such upgrade' };
+  if (!canBuy(run, upgrade)) return { ok: false, reason: 'cannot buy' };
+  run.score -= upgrade.cost;
+  run.shopOwned[id] = ownedCount(run, id) + 1;
+  run.stats.upgradesBought += 1;
+  if (upgrade.effect === 'sand') run.sandLeft += EXTRA_SAND_SECONDS;
+  if (upgrade.effect === 'wild') run.wildNext += 1;
+  if (upgrade.effect === 'lens') run.lensOwned = true;
+  if (upgrade.effect === 'steady') run.steadyNext = true;
+  if (upgrade.effect === 'skip') run.skipTokens += 1;
+  if (upgrade.effect === 'hint') run.hintNext = true;
+  run.feats = unlockedFeats(run.stats);
+  return { ok: true, upgrade };
+}
+
+/** Spend a skip token mid-round: a fresh target and rack, same round number. */
+export function spendSkip(run) {
+  const round = run.roundData;
+  if (!round || run.screen !== 'play' || run.skipTokens < 1) return false;
+  run.skipTokens -= 1;
+  const number = run.round;
+  run.round -= 1;
+  startRound(run);
+  run.roundData.number = number;
+  run.round = number;
+  return true;
+}
+
+/** Tick the sandglass: returns 'gameover' when the sand runs out. */
+export function tickSand(run, dtSeconds) {
+  if (run.screen !== 'play') return null;
+  run.sandLeft = Math.max(0, run.sandLeft - dtSeconds);
+  if (run.sandLeft <= 0) {
+    run.screen = 'gameover';
+    return 'gameover';
+  }
+  return null;
+}
+
+/** The twists currently firing, with their on-screen counter labels. */
+export function twistCounters(run) {
+  const round = run.roundData;
+  if (!round) return [];
+  return round.twists.map((t) => ({ id: t.id, name: t.name, label: t.counter(round, run) }));
+}
+
+/** The twist definitions (for the codex), with their blurbs. */
+export function twistCatalog() {
+  return TWISTS;
 }

@@ -1,37 +1,57 @@
-// The heart of WORDWEIGHT: every letter has a weight, A is 1 and Z is 26, and a
-// word weighs exactly what its letters add up to. The scale never lies — the
-// whole game is arithmetic you can do on your fingers, and every twist in the
-// game is a change to these numbers, shown on the tiles themselves.
+// WORDWEIGHT v2 — letter weights: the one rule the whole game hangs on.
+// A = 1, B = 2, … Z = 26. A word's weight is the sum of its letters' weights.
+// Everything else in the game (targets, scoring, twists) is built on these two functions.
 
-export const LETTER_WEIGHTS = {};
-for (let i = 0; i < 26; i += 1) {
-  LETTER_WEIGHTS[String.fromCharCode(65 + i)] = i + 1;
+/** The weight of every capital letter, A = 1 through Z = 26. */
+export const LETTER_WEIGHTS = {
+  A: 1, B: 2, C: 3, D: 4, E: 5, F: 6, G: 7, H: 8, I: 9, J: 10, K: 11, L: 12, M: 13,
+  N: 14, O: 15, P: 16, Q: 17, R: 18, S: 19, T: 20, U: 21, V: 22, W: 23, X: 24, Y: 25, Z: 26,
+};
+
+/** All 26 letters in weight order, for the codex table. */
+export const ALPHABET = Object.keys(LETTER_WEIGHTS);
+
+/** The weight of one letter (case-insensitive); 0 for anything that is not A–Z. */
+export function weightOfLetter(letter) {
+  if (typeof letter !== 'string' || letter.length === 0) return 0;
+  return LETTER_WEIGHTS[letter[0].toUpperCase()] ?? 0;
 }
 
-/** The plain weight of a word: A=1 … Z=26, summed. */
-export function wordWeight(word) {
+/**
+ * The weight of a word: the sum of its letters' weights.
+ * A wild tile counts as the letter the player chose for it (its `asLetter`),
+ * so a wild tile's weight is that letter's weight.
+ */
+export function weightOfWord(word) {
   let total = 0;
-  for (const ch of word.toUpperCase()) total += LETTER_WEIGHTS[ch] ?? 0;
+  for (const ch of String(word).toUpperCase()) total += weightOfLetter(ch);
   return total;
 }
 
-/** Light (1–9), mid (10–17) or heavy (18–26): the tile's colour class. */
-export function weightClass(weight) {
-  if (weight <= 9) return 'light';
-  if (weight <= 17) return 'mid';
-  return 'heavy';
+/** The weight of one rack tile: a wild tile weighs what it stands for, else its letter. */
+export function weightOfTile(tile) {
+  if (!tile) return 0;
+  if (tile.wild) return weightOfLetter(tile.asLetter ?? 'A');
+  return weightOfLetter(tile.letter);
 }
 
-/** True when n is prime — the PRIME twist only ever asks for a prime target. */
+/** The lightest and heaviest weights any word in the dictionary can have. */
+export function weightRange(words) {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const w of words) {
+    const wt = weightOfWord(w);
+    if (wt < lo) lo = wt;
+    if (wt > hi) hi = wt;
+  }
+  return { min: lo, max: hi };
+}
+
+/** True when the number is prime (used by the PRIME TARGET twist). */
 export function isPrime(n) {
   if (n < 2) return false;
-  for (let d = 2; d * d <= n; d += 1) if (n % d === 0) return false;
+  if (n === 2) return true;
+  if (n % 2 === 0) return false;
+  for (let d = 3; d * d <= n; d += 2) if (n % d === 0) return false;
   return true;
 }
-
-/** The full A–Z table, in order, for the codex screen. */
-export const WEIGHT_TABLE = Object.keys(LETTER_WEIGHTS).map((letter) => ({
-  letter,
-  weight: LETTER_WEIGHTS[letter],
-  kind: weightClass(LETTER_WEIGHTS[letter]),
-}));

@@ -1,72 +1,89 @@
-// The screenshot scenes behind ?shot=cover|climax|shop|codex. Each one plays
-// the real rules forward from a fresh run — an autopilot that types the round's
-// own solution word and forges it, shops included — so every frame is what a
-// short game really looks like, and the same seed always gives the same frame.
-// No state is faked except the clock in the climax scene, which is burned down
-// by stepping the real timer, second by second.
+// WORDWEIGHT v2 — screenshot presets: four deterministic states for ?shot=.
+// Each preset plays the real game (startRound, typeLetter, tryForge) with a fixed
+// seed and a frozen sandglass, so the screenshots are real renders of real play,
+// reproducible byte for byte. main.js freezes the sand timer when ?shot= is present.
 
-import {
-  SCREEN_CODEX, SCREEN_PLAY, SCREEN_SHOP, buyUpgrade, continueShop,
-  currentSolution, forge, openCodex, startRun, tick, typeLetter,
-} from './forge.js';
+import { findHint, startRound, tryForge, typeLetter } from './forge.js';
 
-/** Type the current solution word and forge it, exactly. */
-function autoForgeExact(game) {
-  const word = currentSolution(game);
-  for (const ch of word) typeLetter(game, ch);
-  return forge(game);
+/** Freeze the sandglass at a fixed value (also resets the round's rust clock). */
+function freezeSand(run, seconds) {
+  run.sandLeft = seconds;
+  if (run.roundData) run.roundData.sandAtStart = seconds;
 }
 
-/** Walk through the shop after a round, if one opened. */
-function throughShop(game) {
-  if (game.screen === SCREEN_SHOP) continueShop(game);
-}
-
-/** Forge exact words until `rounds` rounds are done, shops included. */
-function playRounds(game, rounds) {
-  let guard = 0;
-  while (game.roundsDone < rounds && guard < 40) {
-    guard += 1;
-    autoForgeExact(game);
-    throughShop(game);
+/** Forge the current round's solution word (it is always in the rack by design).
+ * A twist can get in the way — a double letter breaks the solution's weight,
+ * frost can freeze one of its tiles — so fall back to the smith's hint (a word
+ * that fits the live target and can be built from the free tiles), and if even
+ * that fails, re-roll the round. Up to 4 attempts, then the failure is real. */
+function forgeSolution(run) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    freezeSand(run, 120);
+    const solution = run.roundData.solution;
+    for (const ch of solution) typeLetter(run, ch);
+    let result = tryForge(run);
+    if (result.ok) return result;
+    const hint = findHint(run);
+    if (hint) {
+      for (const ch of hint) typeLetter(run, ch);
+      result = tryForge(run);
+      if (result.ok) return result;
+    }
+    run.round -= 1;
+    startRound(run);
   }
+  return { ok: false, reason: 'no forgeable word after 4 attempts' };
 }
 
-export function stageShot(name, game) {
+/**
+ * Drive a fresh seeded run into one of the four screenshot states.
+ * Returns true when the shot name is known.
+ */
+export function applyShot(run, name) {
   if (name === 'cover') {
-    // Mid-game Classic: two rounds banked, third round half-forged.
-    startRun(game, 'classic');
-    playRounds(game, 2);
-    const word = currentSolution(game);
-    for (const ch of word.slice(0, 3)) typeLetter(game, ch);
-    return { screen: SCREEN_PLAY };
+    // Round 2, mid-forge: a word half-built, a combo alive, twists on screen.
+    startRound(run);
+    forgeSolution(run);
+    startRound(run);
+    freezeSand(run, 118);
+    const solution = run.roundData.solution;
+    for (const ch of solution.slice(0, 3)) typeLetter(run, ch);
+    return true;
   }
   if (name === 'climax') {
-    // Blitz, five exact forges in, timer burned to its last seconds.
-    startRun(game, 'blitz');
-    playRounds(game, 5);
+    // A full Classic win: every round forged, the victory screen with the real score.
+    startRound(run);
     let guard = 0;
-    while (game.timeLeft > 8 && guard < 200) {
+    while (run.screen !== 'victory' && guard < 40) {
       guard += 1;
-      tick(game, 1);
+      if (run.screen === 'shop') {
+        startRound(run);
+        continue;
+      }
+      if (run.screen === 'play') {
+        forgeSolution(run);
+        continue;
+      }
+      break;
     }
-    const word = currentSolution(game);
-    for (const ch of word.slice(0, 2)) typeLetter(game, ch);
-    return { screen: SCREEN_PLAY };
+    return true;
   }
   if (name === 'shop') {
-    // One exact forge, then the smithy with a purchase already made.
-    startRun(game, 'classic');
-    autoForgeExact(game);
-    buyUpgrade(game, 'reveal');
-    return { screen: SCREEN_SHOP };
+    // Between rounds: the smithy open, points in hand, six upgrades on offer.
+    startRound(run);
+    forgeSolution(run);
+    freezeSand(run, 120);
+    return true;
   }
   if (name === 'codex') {
-    // Three rounds banked (feats earned), then the codex open.
-    startRun(game, 'classic');
-    playRounds(game, 3);
-    openCodex(game);
-    return { screen: SCREEN_CODEX };
+    // The codex after two forged rounds: weight table, twists, feats partly lit.
+    startRound(run);
+    forgeSolution(run);
+    startRound(run);
+    freezeSand(run, 96);
+    run.codexReturn = 'play';
+    run.screen = 'codex';
+    return true;
   }
-  return { screen: 'title' };
+  return false;
 }

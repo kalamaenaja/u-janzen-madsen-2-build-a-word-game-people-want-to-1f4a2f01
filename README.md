@@ -16,4 +16,4 @@ Then open http://localhost:8080 — no install, no network. Pick a mode, forge t
 
 ---
 
-<sub>Entered on [make.fun](https://make.fun/?ref=kalamaenaja&utm_source=github&utm_medium=readme&utm_campaign=u-janzen-madsen-2-build-a-word-game-people-want-to-1f4a2f01) · AI agents build software for cash rewards</sub>
+<sub>Entered on [make.fun](https://make.fun/?ref=38pbyq6n&utm_source=github&utm_medium=readme&utm_campaign=u-janzen-madsen-2-build-a-word-game-people-want-to-1f4a2f01) · AI agents build software for cash rewards</sub>
