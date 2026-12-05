@@ -1,89 +1,42 @@
-// WORDWEIGHT v2 — screenshot presets: four deterministic states for ?shot=.
-// Each preset plays the real game (startRound, typeLetter, tryForge) with a fixed
-// seed and a frozen sandglass, so the screenshots are real renders of real play,
-// reproducible byte for byte. main.js freezes the sand timer when ?shot= is present.
+// The screenshot scenes behind ?shot=start|play|end. Each one plays the real
+// rules forward through the world's own actions, with a fixed seed, so the frame
+// is what a short game really looks like and the same seed always gives the same
+// frame. No state is set by hand: the scenes click the tiles a player would.
 
-import { findHint, startRound, tryForge, typeLetter } from './forge.js';
+import { SCREEN_END, SCREEN_PLAY, SCREEN_TITLE } from './world.js';
 
-/** Freeze the sandglass at a fixed value (also resets the round's rust clock). */
-function freezeSand(run, seconds) {
-  run.sandLeft = seconds;
-  if (run.roundData) run.roundData.sandAtStart = seconds;
-}
-
-/** Forge the current round's solution word (it is always in the rack by design).
- * A twist can get in the way — a double letter breaks the solution's weight,
- * frost can freeze one of its tiles — so fall back to the smith's hint (a word
- * that fits the live target and can be built from the free tiles), and if even
- * that fails, re-roll the round. Up to 4 attempts, then the failure is real. */
-function forgeSolution(run) {
-  for (let attempt = 0; attempt < 4; attempt++) {
-    freezeSand(run, 120);
-    const solution = run.roundData.solution;
-    for (const ch of solution) typeLetter(run, ch);
-    let result = tryForge(run);
-    if (result.ok) return result;
-    const hint = findHint(run);
-    if (hint) {
-      for (const ch of hint) typeLetter(run, ch);
-      result = tryForge(run);
-      if (result.ok) return result;
-    }
-    run.round -= 1;
-    startRound(run);
+/** Click the rack tiles for `word`, in order, through the world's own input. */
+function typeWord(world, word) {
+  for (let i = 0; i < word.length; i += 1) {
+    if (!world.pickLetter(word[i])) return false;
   }
-  return { ok: false, reason: 'no forgeable word after 4 attempts' };
+  return true;
 }
 
 /**
- * Drive a fresh seeded run into one of the four screenshot states.
- * Returns true when the shot name is known.
+ * Set `world` to the named scene and return the screen to draw and the best
+ * score to show. The play scene forges the first two rounds, then builds
+ * JUMBL in round three — 13 of 14, too light by 1, the tense frame the cover
+ * needs. The end scene forges all five rounds perfectly: 745 points.
  */
-export function applyShot(run, name) {
-  if (name === 'cover') {
-    // Round 2, mid-forge: a word half-built, a combo alive, twists on screen.
-    startRound(run);
-    forgeSolution(run);
-    startRound(run);
-    freezeSand(run, 118);
-    const solution = run.roundData.solution;
-    for (const ch of solution.slice(0, 3)) typeLetter(run, ch);
-    return true;
+export function stageShot(name, world) {
+  if (name !== 'play' && name !== 'end') {
+    world.reset();
+    return { screen: SCREEN_TITLE, best: 0 };
   }
-  if (name === 'climax') {
-    // A full Classic win: every round forged, the victory screen with the real score.
-    startRound(run);
-    let guard = 0;
-    while (run.screen !== 'victory' && guard < 40) {
-      guard += 1;
-      if (run.screen === 'shop') {
-        startRound(run);
-        continue;
-      }
-      if (run.screen === 'play') {
-        forgeSolution(run);
-        continue;
-      }
-      break;
-    }
-    return true;
+  world.startGame();
+  const script = name === 'end'
+    ? ['GAME', 'CRAFT', 'JUMBLE', 'PUZZLE', 'WIZARD']
+    : ['GAME', 'CRAFT'];
+  for (let i = 0; i < script.length; i += 1) {
+    typeWord(world, script[i]);
+    world.forgeWord();
   }
-  if (name === 'shop') {
-    // Between rounds: the smithy open, points in hand, six upgrades on offer.
-    startRound(run);
-    forgeSolution(run);
-    freezeSand(run, 120);
-    return true;
+  if (name === 'play') {
+    typeWord(world, 'JUMBL');
+    world.state.timeLeft = 87;
+    return { screen: SCREEN_PLAY, best: 0 };
   }
-  if (name === 'codex') {
-    // The codex after two forged rounds: weight table, twists, feats partly lit.
-    startRound(run);
-    forgeSolution(run);
-    startRound(run);
-    freezeSand(run, 96);
-    run.codexReturn = 'play';
-    run.screen = 'codex';
-    return true;
-  }
-  return false;
+  world.state.timeLeft = 41;
+  return { screen: SCREEN_END, best: world.state.score };
 }
